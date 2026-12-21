@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8" />
+	<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+	<meta name="theme-color" content="#08090b" />
+	<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Crect width=%2216%22 height=%2216%22 fill=%22%230c0d0f%22/%3E%3Ccircle cx=%228%22 cy=%229%22 r=%223.5%22 fill=%22%233fe0ff%22/%3E%3C/svg%3E" />
+	<title>SKYLINE · Sky Runner</title>
+	<meta name="description" content="Sky Runner: fly a car through a sci-fi megacity. Live a day-to-day life of jobs and story, or chase high scores in the arcade run. Keyboard, mouse, touch and gamepad." />
+	<link rel="stylesheet" href="./src/style.css" />
+</head>
+<body>
+	<div id="app"></div>
+
+	<!-- Loading screen -->
+	<div id="loader" class="loader">
+		<div class="loader-inner">
+			<div class="wordmark">SKYLINE<small>Sky Runner</small></div>
+			<div class="loader-bar"><i id="loader-fill"></i></div>
+			<div id="loader-status" class="loader-status">Calibrating light…</div>
+		</div>
+	</div>
+
+	<!-- Start / pause menu -->
+	<div id="overlay" class="overlay hidden">
+		<div class="menu-main">
+			<div class="wordmark lg">SKYLINE<small>Sky Runner</small></div>
+			<nav class="nav">
+				<button id="btn-play" class="nav-item primary"><span>Enter the city</span><kbd>↵</kbd></button>
+				<button id="btn-online" class="nav-item"><span>Multiplayer</span><kbd>O</kbd></button>
+				<button id="btn-arcade" class="nav-item"><span>Arcade run</span><kbd>Q</kbd></button>
+				<button id="btn-race" class="nav-item"><span>Street race</span><kbd>K</kbd></button>
+				<button id="btn-missions" class="nav-item"><span>Missions</span><kbd>M</kbd></button>
+				<button id="btn-garage" class="nav-item"><span>Garage</span><kbd>G</kbd></button>
+				<button id="btn-achievements" class="nav-item"><span>Achievements</span><kbd>J</kbd></button>
+				<button id="btn-settings" class="nav-item"><span>Settings</span></button>
+				<button id="btn-fullscreen" class="nav-item"><span>Fullscreen</span></button>
+			</nav>
+			<div id="menu-board" class="menu-board"></div>
+		</div>
+		<aside class="controls" aria-label="Controls">
+			<div class="field-label">On foot</div>
+			<dl>
+				<dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>Move</dd>
+				<dt><kbd>Shift</kbd></dt><dd>Run</dd>
+				<dt><kbd>Space</kbd></dt><dd>Jump</dd>
+				<dt><kbd>F</kbd></dt><dd>Get in · take a car</dd>
+				<dt><kbd>V</kbd> <kbd>L</kbd></dt><dd>Camera view · Torch</dd>
+			</dl>
+			<div class="field-label">Flying</div>
+			<dl>
+				<dt><kbd>W</kbd><kbd>S</kbd></dt><dd>Thrust · Reverse</dd>
+				<dt><kbd>A</kbd><kbd>D</kbd></dt><dd>Steer</dd>
+				<dt><kbd>Q</kbd><kbd>E</kbd></dt><dd>Climb · Descend</dd>
+				<dt><kbd>X</kbd></dt><dd>Boost</dd>
+				<dt><kbd>Space</kbd></dt><dd>Brake</dd>
+				<dt><kbd>V</kbd> <kbd>F</kbd></dt><dd>Camera view · Step out</dd>
+				<dt><kbd>K</kbd></dt><dd>Street race</dd>
+				<dt><kbd>T</kbd> <kbd>R</kbd></dt><dd>Checkpoint · Restart</dd>
+				<dt><kbd>N</kbd> <kbd>F3</kbd></dt><dd>Time of day · FPS</dd>
+				<dt><kbd>P</kbd> <kbd>Esc</kbd></dt><dd>Photo · Pause</dd>
+				<dt><kbd>Tab</kbd><kbd>H</kbd></dt><dd>Phone · Home</dd>
+			</dl>
+			<div class="field-label">Gamepad</div>
+			<dl>
+				<dt><kbd>RT</kbd><kbd>LT</kbd></dt><dd>Thrust · Brake</dd>
+				<dt><kbd>L</kbd></dt><dd>Steer / move</dd>
+				<dt><kbd>A</kbd><kbd>B</kbd></dt><dd>Climb · Descend</dd>
+				<dt><kbd>RB</kbd><kbd>X</kbd></dt><dd>Boost · Brake</dd>
+				<dt><kbd>Y</kbd></dt><dd>Get in / out</dd>
+				<dt><kbd>Start</kbd><kbd>View</kbd></dt><dd>Pause · Phone</dd>
+			</dl>
+		</aside>
+	</div>
+
+	<!-- HUD -->
+	<div id="hud" class="hud hidden">
+		<div class="compass">
+			<div id="compass-strip" class="compass-strip"></div>
+			<div class="compass-caret"></div>
+		</div>
+		<div class="vitals">
+			<div class="vitals-icon">
+				<svg viewBox="0 0 16 16"><path d="M6 1h4v5h5v4h-5v5H6v-5H1V6h5z" /></svg>
+			</div>
+			<div class="bars">
+				<div class="bar health"><i id="health-fill"></i></div>
+				<div class="bar stamina"><i id="stamina-fill"></i></div>
+			</div>
+		</div>
+		<div id="hint" class="hint">Click to look around · Esc to pause</div>
+		<div id="fps" class="fps"></div>
+	</div>
+
+
+	<!-- Game HUD -->
+	<div id="game-hud" class="hud hidden">
+		<div id="pilot" class="pilot">
+			<div class="pilot-lvl">Level <b id="pilot-lvl">1</b></div>
+			<div class="pbar" title="Progress to the next level"><i id="pilot-xp"></i></div>
+		</div>
+		<div id="mission-panel" class="mission hidden">
+			<div class="m-top"><span id="m-chapter" class="eyebrow"></span><span id="m-timer" class="m-timer"></span></div>
+			<div id="m-title" class="m-title"></div>
+			<div class="m-obj"><i class="dot"></i><span id="m-status"></span><b id="m-dist" class="m-dist"></b></div>
+			<div class="m-bar"><i id="m-progress"></i></div>
+			<div class="m-hint"><kbd>T</kbd> Last checkpoint <kbd>R</kbd> Restart</div>
+		</div>
+		<div id="flight" class="flight hidden">
+			<div class="spd"><b id="f-speed">0</b><span>km/h</span></div>
+			<div class="f-row"><span>ALT</span><b id="f-alt">0</b><em>m</em></div>
+			<div class="f-meter"><label>Boost</label><div><i id="f-boost"></i></div></div>
+			<div id="f-veh-row" class="f-meter veh"><label>Vehicle</label><div><i id="f-veh"></i></div><b id="f-veh-pct">100%</b></div>
+		</div>
+		<div id="dmg-flash" class="dmg-flash"></div>
+		<div id="veh-alert" class="veh-alert" role="status" aria-live="polite"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 21h20L12 3zm0 6v6m0 2.5v.5"/></svg><div><b id="va-title"></b><span id="va-text"></span></div></div>
+		<div id="dmg-pop" class="dmg-pop"></div>
+		<canvas id="minimap" class="minimap" width="360" height="360"></canvas>
+		<div id="waypoint" class="waypoint hidden"><i></i><span id="wp-dist"></span></div>
+		<div id="countdown" class="countdown"></div>
+		<div id="prompt" class="prompt"></div>
+		<div id="wanted" class="wanted hidden"><svg viewBox="0 0 24 24"><path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3l-5.9 3.3 1.3-6.6-4.9-4.6 6.6-.8z"/></svg><svg viewBox="0 0 24 24"><path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3l-5.9 3.3 1.3-6.6-4.9-4.6 6.6-.8z"/></svg><svg viewBox="0 0 24 24"><path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3l-5.9 3.3 1.3-6.6-4.9-4.6 6.6-.8z"/></svg><svg viewBox="0 0 24 24"><path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3l-5.9 3.3 1.3-6.6-4.9-4.6 6.6-.8z"/></svg><svg viewBox="0 0 24 24"><path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3l-5.9 3.3 1.3-6.6-4.9-4.6 6.6-.8z"/></svg></div>
+		<div id="toasts" class="toasts"></div>
+	</div>
+
+	<!-- Game menu: missions / garage / achievements -->
+	<div id="menu" class="menu hidden">
+		<div class="menu-card">
+			<header class="menu-tabs">
+				<button data-tab="missions">Missions</button>
+				<button data-tab="garage">Garage</button>
+				<button data-tab="achievements">Achievements</button>
+				<span class="grow"></span>
+				<button id="menu-close" class="x" aria-label="Close">Esc</button>
+			</header>
+			<div id="menu-body" class="menu-body"></div>
+		</div>
+	</div>
+
+	<!-- Mission result -->
+	<div id="result" class="result hidden">
+		<div class="result-card">
+			<div id="r-head" class="r-head"></div>
+			<div id="r-stars" class="r-stars"></div>
+			<div id="r-lines" class="r-lines"></div>
+			<div class="r-actions">
+				<button id="r-retry" class="btn">Retry</button>
+				<button id="r-free" class="btn">Free flight</button>
+				<button id="r-next" class="btn primary">Next mission</button>
+			</div>
+		</div>
+	</div>
+
+	<!-- Settings panel -->
+	<div id="online" class="panel hidden" role="dialog" aria-labelledby="online-title">
+		<div class="panel-head"><span id="online-title">Multiplayer</span> <button id="online-close" class="x" aria-label="Close">Esc</button></div>
+		<p class="online-note" id="online-note">Fly the city with friends. Everyone opens the game from the same server and joins the same room code.</p>
+		<label>Your name<input id="net-name" maxlength="16" autocomplete="nickname" spellcheck="false"></label>
+		<label>Server address<input id="net-server" placeholder="https://your-relay.example.com" autocomplete="url" spellcheck="false"></label>
+		<label>Room code
+			<span class="net-row"><input id="net-room" maxlength="8" autocomplete="off" spellcheck="false" style="text-transform:uppercase"><button id="net-new" class="btn-ghost" type="button">New code</button></span>
+		</label>
+		<div class="net-row net-actions"><button id="net-join" class="btn-primary" type="button">Join room</button><button id="net-leave" class="btn-ghost hidden" type="button">Leave</button></div>
+		<div id="net-status" class="net-status" role="status" aria-live="polite"></div>
+	</div>
+	<div id="net-badge" class="net-badge hidden" aria-live="polite"></div>
+	<div id="net-toast" class="net-toast" aria-live="polite"></div>
+
+	<div id="settings" class="panel hidden">
+		<div class="panel-head">Settings <button id="settings-close" class="x" aria-label="Close">Esc</button></div>
+		<div class="field">
+			<div class="field-label">Time of day</div>
+			<div class="seg" role="group" aria-label="Time of day">
+				<button data-time="day" aria-pressed="true">Day</button>
+				<button data-time="sunset" aria-pressed="false">Sunset</button>
+				<button data-time="night" aria-pressed="false">Night</button>
+				<button data-time="cycle" aria-pressed="false">Cycle</button>
+			</div>
+		</div>
+		<label>Graphics quality
+			<select id="set-quality">
+				<option value="low">Low</option>
+				<option value="medium">Medium</option>
+				<option value="high">High</option>
+				<option value="ultra">Ultra</option>
+			</select>
+		</label>
+		<label>Field of view <output id="out-fov"></output><input id="set-fov" type="range" min="30" max="80" step="1" /></label>
+		<label>Mouse sensitivity <output id="out-sens"></output><input id="set-sens" type="range" min="0.2" max="3" step="0.05" /></label>
+		<label class="row">Motion blur <input id="set-mblur" type="checkbox" /></label>
+		<label class="row">Film grain <input id="set-grain" type="checkbox" /></label>
+		<label class="row">Show FPS <input id="set-fps" type="checkbox" /></label>
+		<label>Master volume <output id="out-vol"></output><input id="set-vol" type="range" min="0" max="1" step="0.01" /></label>
+	</div>
+
+	<!-- Photo mode panel -->
+	<div id="photo" class="panel photo hidden">
+		<div class="panel-head">Photo mode <button id="photo-close" class="x" aria-label="Close">Esc</button></div>
+		<p class="tip">WASD fly · Q / E up / down · drag to look · Shift fast · Alt slow · Z / C tilt · wheel zoom · R level</p>
+		<label>Exposure <output id="out-exp"></output><input id="ph-exp" type="range" min="0.3" max="2.5" step="0.01" /></label>
+		<label class="row">Depth of field <input id="ph-dof" type="checkbox" /></label>
+		<label>Focus distance <output id="out-focus"></output><input id="ph-focus" type="range" min="0.5" max="200" step="0.5" /></label>
+		<label>Aperture <output id="out-ap"></output><input id="ph-ap" type="range" min="0.5" max="8" step="0.1" /></label>
+		<button id="ph-save" class="btn primary">Save PNG</button>
+	</div>
+
+	<!-- Touch controls -->
+	<div id="touch" class="touch hidden">
+		<div id="joy" class="joy"><i id="joy-knob"></i></div>
+		<button id="touch-jump" class="tbtn">Jump</button>
+		<button id="touch-run" class="tbtn run">Run</button>
+		<button id="touch-down" class="tbtn down">Down</button>
+		<button id="touch-act" class="tbtn act">Use</button>
+		<button id="touch-brake" class="tbtn brake" aria-label="Brake">Brake</button>
+		<button id="touch-cam" class="tbtn cam" aria-label="Change camera view">Cam</button>
+	</div>
+
+	<div id="error" class="error hidden"></div>
+
+	<script type="module" src="./src/main.ts"></script>
+</body>
+</html>

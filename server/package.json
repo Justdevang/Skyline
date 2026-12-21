@@ -1,0 +1,11 @@
+{
+  "name": "sky-runner-relay",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Sky Runner multiplayer relay: serves the built game and relays player state between players in a room.",
+  "type": "module",
+  "main": "relay.mjs",
+  "scripts": { "start": "node relay.mjs" },
+  "engines": { "node": ">=18" },
+  "dependencies": { "ws": "^8.18.0" }
+}
