@@ -108,9 +108,10 @@ export class Atmosphere {
 		// --- sky ---
 		const sky = new SkyMesh();
 		sky.scale.setScalar( 9000 );
-		sky.turbidity.value = 3.2;
+		// three r188 deprecated turbidity: haze scales with turbidity × mieCoefficient, so the old
+		// turbidity (3.2 here) folds into mieCoefficient as mie × turbidity / 2 and turbidity stays at 2
 		sky.rayleigh.value = 2.6;
-		sky.mieCoefficient.value = 0.004;
+		sky.mieCoefficient.value = 0.004 * 3.2 / 2;
 		sky.mieDirectionalG.value = 0.93;
 		( sky as any ).cloudCoverage && ( ( sky as any ).cloudCoverage.value = 0.42 );
 		( sky as any ).cloudDensity && ( ( sky as any ).cloudDensity.value = 0.55 );
@@ -288,7 +289,7 @@ export class Atmosphere {
 
 		}
 
-		for ( const k of [ 'turbidity', 'rayleigh', 'mieCoefficient', 'mieDirectionalG', 'cloudCoverage', 'cloudDensity', 'cloudElevation' ] ) {
+		for ( const k of [ 'rayleigh', 'mieCoefficient', 'mieDirectionalG', 'cloudCoverage', 'cloudDensity', 'cloudElevation' ] ) {
 
 			if ( ( this.envSky as any )[ k ] && ( this.sky as any )[ k ] ) ( this.envSky as any )[ k ].value = ( this.sky as any )[ k ].value;
 
@@ -324,9 +325,8 @@ export class Atmosphere {
 
 		this.state = s;
 		const sky: any = this.sky;
-		sky.turbidity.value = s.turbidity;
 		sky.rayleigh.value = s.rayleigh;
-		sky.mieCoefficient.value = s.mie;
+		sky.mieCoefficient.value = s.mie * s.turbidity / 2; // turbidity folded in (deprecated in three r188)
 		sky.mieDirectionalG.value = s.mieG;
 		sky.sunPosition.value.copy( s.sunDir );
 		this.sun.color.copy( s.keyColor );
