@@ -194,7 +194,9 @@ export class Crowd {
 		const runClip = clips.find( ( c ) => c.name === 'Run' ) ?? walk;
 		const rig = SkeletonUtils.clone( source );
 		const root = new THREE.Group(); root.add( rig );
-		rig.rotation.set( 0, Math.PI, 0 ); rig.position.set( 0, 0, 0 ); rig.scale.copy( source.scale );
+		// baked as exported, facing +Z: the shader turns +Z to each walker's yaw (atan2(dx, dz) of their heading).
+		// Baking it turned round (the player's -Z forward) made every walker face the way they came from.
+		rig.rotation.set( 0, 0, 0 ); rig.position.set( 0, 0, 0 ); rig.scale.copy( source.scale );
 		root.updateMatrixWorld( true );
 		const skinned: THREE.SkinnedMesh[] = [];
 		rig.traverse( ( o: any ) => { if ( o.isSkinnedMesh && PARTS[ o.material?.name ] !== undefined ) skinned.push( o ); } );

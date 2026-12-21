@@ -11,7 +11,7 @@
  */
 import * as THREE from 'three/webgpu';
 import type RAPIER from '@dimforge/rapier3d-compat';
-import type { Physics } from './physics';
+import { GROUP_CAR, groups, type Physics } from './physics';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { texture, uniform, mix, float, step, max, min, smoothstep, vec3, dot, color } from 'three/tsl';
@@ -428,7 +428,7 @@ export class Vehicle {
 		// centre of mass pulled down to 0.35 m (the real one of a 1.1 m-tall body would be ~0.6 m): it leans into
 		// fast corners instead of rolling over. Box inertia of a 1.9 × 1.3 × 4.8 m, 1.5 t body.
 		desc.setMassProperties( 1500, { x: 0, y: 0.35, z: 0 }, { x: 3040, y: 3330, z: 660 }, { x: 0, y: 0, z: 0, w: 1 } );
-		p.world.createCollider( desc.setFriction( 0.35 ).setRestitution( 0.12 ), this.rb );
+		p.world.createCollider( desc.setFriction( 0.35 ).setRestitution( 0.12 ).setCollisionGroups( groups( GROUP_CAR ) ), this.rb );
 		this.hold( pos.clone(), this.yaw );
 
 	}

@@ -13,6 +13,10 @@ import { STREET_Y, solidShape, type ColliderSource } from '../world/layout';
 
 export type R = typeof RAPIER;
 
+/** Collision groups (Rapier packs membership in the high 16 bits, the groups it collides with in the low 16). */
+export const GROUP_CAR = 0x0002, GROUP_TRAFFIC = 0x0004;
+export const groups = ( member: number, filter = 0xffff ) => ( member << 16 ) | filter;
+
 const _v1 = new THREE.Vector3(), _c = new THREE.Vector3(), _pos = new THREE.Vector3(), _scl = new THREE.Vector3(), _q = new THREE.Quaternion();
 
 /** The octagonal towers' exact prism (8 sides, corners at radius r, rotated π/8 like the render). */
@@ -54,8 +58,16 @@ export class Physics {
 		p.world = new RAPIER.World( { x: 0, y: - 9.81, z: 0 } );
 		p.world.timestep = p.h;
 		p.fixed = p.world.createRigidBody( RAPIER.RigidBodyDesc.fixed() );
-		// ground slab
-		p.world.createCollider( RAPIER.ColliderDesc.cuboid( 4000, 2, 4000 ).setTranslation( 0, STREET_Y - 2, 0 ).setFriction( 0.8 ), p.fixed );
+		// ground: tiles, not one slab. Contact precision falls with a shape's size: on a single 8 km slab the
+		// character controller sank 15-20 cm into the street whenever it moved (feet inside the road). A 280 m
+		// tile is exact to a few millimetres. Tile edges sit on block centres (multiples of 280 m), away from
+		// the roads, and the tiles are coplanar, so nothing catches on a seam.
+		const T = 140; // half tile
+		for ( let x = - 4200; x < 4200; x += T * 2 ) for ( let z = - 4200; z < 4200; z += T * 2 ) {
+
+			p.world.createCollider( RAPIER.ColliderDesc.cuboid( T, 2, T ).setTranslation( x + T, STREET_Y - 2, z + T ).setFriction( 0.8 ), p.fixed );
+
+		}
 		for ( const b of solids ) p.addBox( b );
 		return p;
 
@@ -199,7 +211,8 @@ export class Physics {
 		while ( this.kin.length < n ) {
 
 			const b = this.world.createRigidBody( this.R.RigidBodyDesc.kinematicPositionBased().setTranslation( 0, - 5000 - this.kin.length * 10, 0 ) );
-			this.world.createCollider( this.R.ColliderDesc.roundCuboid( 0.85, 0.45, 2.2, 0.15 ).setTranslation( 0, 0.6, 0 ).setFriction( 0.4 ).setRestitution( 0.2 ), b );
+			this.world.createCollider( this.R.ColliderDesc.roundCuboid( 0.85, 0.45, 2.2, 0.15 ).setTranslation( 0, 0.6, 0 ).setFriction( 0.4 ).setRestitution( 0.2 )
+				.setCollisionGroups( groups( GROUP_TRAFFIC ) ), b );
 			this.kin.push( b );
 
 		}

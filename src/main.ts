@@ -14,7 +14,7 @@ import { TodClock, evalTod, applyTodGlobals, TOD_LABEL, type TodMode } from './w
 import { loadTexturePack } from './materials/textures';
 import { staticBatch } from './core/batch';
 import { Districts, planDistricts } from './world/districts';
-import { Physics } from './game/physics';
+import { Physics, GROUP_CAR, GROUP_TRAFFIC, groups } from './game/physics';
 import { LifeDirector } from './life/director';
 import { ArcadeUI } from './game/arcade';
 import { Gamepads } from './core/gamepad';
@@ -999,12 +999,17 @@ async function boot() {
 
 		// --- simulation ---
 		player.update( mode === 'foot' ? wdt : 0, rig.yaw, state !== 'play' || mode !== 'foot' );
-		// kinematic proxies for the traffic cars closest to you (so you can actually hit them)
-		if ( mode === 'car' && state === 'play' ) {
+		// kinematic proxies for the traffic cars closest to you (so you can actually hit them), in the car AND on
+		// foot: they used to stop following their cars when you stepped out, leaving car-sized invisible walls
+		// wherever the traffic had been (running on the spot against nothing)
+		if ( state === 'play' ) {
 
 			const kin = phys.ensureKinematic( 14 );
 			while ( proxyOf.length < kin.length ) proxyOf.push( - 1 );
-			const cp = car.root.position;
+			const cp = mode === 'car' ? car.root.position : player.root.position;
+			// on foot the traffic blocks you but drives through your parked car, as it always has (no shunting, no damage)
+			const tg = groups( GROUP_TRAFFIC, mode === 'car' ? 0xffff : 0xffff & ~ GROUP_CAR );
+			if ( kin[ 0 ] && kin[ 0 ].collider( 0 ).collisionGroups() !== tg ) for ( const b of kin ) b.collider( 0 ).setCollisionGroups( tg );
 			const near = nearTraffic;
 			near.length = 0;
 			const P = cityTraffic.positions;

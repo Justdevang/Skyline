@@ -41,6 +41,8 @@ export class Player {
 	/** out of breath: can't run again until stamina is back to RECOVER (no run/walk flicker at the limit) */
 	winded = false;
 	gaitRun = false; // Run vs Walk (animation, footsteps, camera bob), with hysteresis
+	/** per clip: how far to raise the model so that clip's planted sole rests on the ground */
+	private footLift: Record<string, number> = {};
 	health = 0.86;
 	headBone: THREE.Object3D | null = null;
 	shoulderBone: THREE.Object3D | null = null;
@@ -176,6 +178,32 @@ export class Player {
 		if ( this.actions.Run ) this.actions.Run.timeScale = 1.05;
 		this.actions.Idle?.play();
 		this.root.rotation.y = this.facing;
+		// stand the soles on the ground. The clips put the planted sole at different heights (walk and run ~3 cm
+		// lower than idle), so feet showed sunk into the street while moving. Measure each clip's lowest sole
+		// point once, then lift the model by the blend of the clips that are playing (see update()).
+		const v = new THREE.Vector3(), shoes: THREE.SkinnedMesh[] = [];
+		model.traverse( ( o: any ) => { if ( o.isSkinnedMesh && /Shoe/i.test( o.material?.name ?? '' ) ) shoes.push( o ); } );
+		const probe = new THREE.AnimationMixer( model );
+		model.position.y = 0;
+		this.root.updateMatrixWorld( true );
+		const toRoot = this.root.matrixWorld.clone().invert();
+		for ( const name of [ 'Idle', 'Walk', 'Run' ] ) {
+
+			const clip = this.actions[ name ]?.getClip();
+			if ( ! clip || ! shoes.length ) continue;
+			let low = Infinity;
+			for ( let k = 0; k < 12; k ++ ) {
+
+				probe.stopAllAction(); probe.clipAction( clip ).reset().play(); probe.setTime( clip.duration * k / 12 );
+				this.root.updateMatrixWorld( true );
+				for ( const m of shoes ) for ( let i = 0, n = m.geometry.attributes.position.count; i < n; i ++ ) low = Math.min( low, m.getVertexPosition( i, v ).applyMatrix4( m.matrixWorld ).applyMatrix4( toRoot ).y );
+
+			}
+			if ( Number.isFinite( low ) && Math.abs( low ) < 0.15 ) this.footLift[ name ] = - low;
+
+		}
+		probe.stopAllAction(); probe.uncacheRoot( model );
+		this.mixer.update( 0 );
 
 	}
 
@@ -464,6 +492,13 @@ export class Player {
 		else this.fadeTo( 'Idle', 0.35 );
 		if ( this.actions.Walk ) this.actions.Walk.timeScale = THREE.MathUtils.clamp( this.speed / 1.6, 0.6, 1.3 ) * 1.05;
 		this.mixer.update( frozen ? 0 : dt );
+		if ( this.model ) {
+
+			let lift = 0, wsum = 0;
+			for ( const n in this.footLift ) { const w = this.actions[ n ]?.getEffectiveWeight() ?? 0; lift += w * this.footLift[ n ]; wsum += w; }
+			this.model.position.y = wsum > 0 ? lift / wsum : ( this.footLift.Idle ?? 0 );
+
+		}
 
 		// footsteps
 		if ( this.onGround && this.speed > 0.3 ) {
