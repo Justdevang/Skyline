@@ -88,7 +88,7 @@ export function evalTod( hour: number, out?: TodState ): TodState {
 		lamps,
 		envIntensity: lerp( 0.55, 0.95, day ) * lerp( 1, 0.8, golden ) + night * 0.18,
 		hemiIntensity: lerp( 0.05, 0.0, day ) + night * 0.16,
-		exposure: lerp( lerp( 0.62, 0.72, golden ), 0.78, night ), // night: low exposure, the neon carries the frame
+		exposure: lerp( lerp( 0.62, 0.72, golden ), 0.95, night ), // night: exposed for the lit city (bloom no longer fakes the light)
 		turbidity: lerp( 2.2, 3.4, golden ),
 		rayleigh: lerp( 1.0, 2.4, golden ) + night * 1.5,
 		mie: lerp( 0.0035, 0.005, golden ),
@@ -104,7 +104,7 @@ export function evalTod( hour: number, out?: TodState ): TodState {
 		// night value made every curtain wall read as beige stripes when seen from the street)
 		groundGlow: new THREE.Color().setRGB( lerp( 0.16, 0.014, night ), lerp( 0.14, 0.02, night ), lerp( 0.12, 0.036, night ) ),
 		shafts: lerp( 0.25, 0.75, golden ) * sunW,
-		bloom: lerp( 0.12, 0.3, night )
+		bloom: lerp( 0.08, 0.14, night )
 	} );
 	return s;
 

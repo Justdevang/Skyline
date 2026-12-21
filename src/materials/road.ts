@@ -56,7 +56,8 @@ export function roadMaterial() {
 	const n1 = fbm( vec3( p.x, 0, p.y ).mul( 0.08 ), 4 );
 	const grain = noise01( vec3( p.x, 5, p.y ).mul( 2.5 ) );
 	// puddles spread after dark (the night look is a wet city): the threshold drops with todU.night
-	const wet = smoothstep( mix( 0.67, 0.52, todU.night ), mix( 0.75, 0.62, todU.night ), fbm( vec3( p.x, 9, p.y ).mul( 0.03 ), 3 ) ).mul( asphalt );
+	// (patches, not whole streets: at the old thresholds most of the night asphalt turned into a mirror)
+	const wet = smoothstep( mix( 0.67, 0.6, todU.night ), mix( 0.75, 0.7, todU.night ), fbm( vec3( p.x, 9, p.y ).mul( 0.03 ), 3 ) ).mul( asphalt );
 	const wear = smoothstep( 0.4, 0.75, n1 );
 	// tyre tracks: two darker, smoother bands in every lane
 	const laneOf = ( r: any ) => abs( fract( r.div( 4.0 ) ).sub( 0.5 ) );
@@ -93,7 +94,7 @@ export function roadMaterial() {
 	col = mix( col, color( 0.62, 0.42, 0.06 ), yellow.mul( intersection.oneMinus() ).mul( paintWear.mul( 0.7 ).oneMinus() ) );
 	m.colorNode = col.mul( mix( 1.0, 0.6, wet ) );
 	const rBase = mix( rWalk, rAsphalt, asphalt );
-	m.roughnessNode = mix( mix( rBase, float( 0.6 ), paint ), float( 0.05 ), wet );
+	m.roughnessNode = mix( mix( rBase, float( 0.6 ), paint ), float( 0.16 ), wet ); // wet asphalt is glossy, not a mirror
 	m.metalnessNode = float( 0 );
 
 	// --- street-lamp pools (lamps on both sides, every 34 m, heads overhanging the road by 8.1 m) ---

@@ -15,7 +15,8 @@
 import * as THREE from 'three/webgpu';
 import {
 	pass, mrt, output, normalView, metalness, roughness, velocity, vec2, vec3, vec4, float, uniform, sample, screenUV,
-	packNormalToRGB, unpackRGBToNormal, renderOutput, convertToTexture, smoothstep, mix, length, step, max, clamp, int, Fn, luminance, screenSize, min, uv } from 'three/tsl';
+	packNormalToRGB, unpackRGBToNormal, renderOutput, convertToTexture, smoothstep, mix, length, step, max, clamp, int, Fn, luminance, screenSize, min, uv,
+	getViewPosition, cameraProjectionMatrixInverse, dot, pow, normalize } from 'three/tsl';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { ssr } from 'three/addons/tsl/display/SSRNode.js';
 // patched TRAA: runs at the scene's internal resolution (correct jitter + depth history)
@@ -143,7 +144,20 @@ export class Post {
 			ssrPass.maxDistance.value = 90;
 			ssrPass.thickness.value = 0.8;
 			ssrPass.intensity && ( ssrPass.intensity.value = 1 );
-			hdr = vec4( hdr.rgb.add( ssrPass.rgb ), hdr.a );
+			ssrPass.maxLuminance.value = 4; // a reflected neon tube may not outshine the tube itself after weighting
+			// SSR returns a full-strength mirror image. Weight it like a real specular reflection: Schlick Fresnel
+			// (dielectrics reflect ~4% head-on, metals and glass far more) times a gloss term, so dry asphalt barely
+			// reflects, wet asphalt reflects at grazing angles and glass towers keep their mirror look. Unweighted,
+			// the low-resolution reflections of thin neon lines sat on every surface and sparkled frame to frame.
+			const suv = screenUV;
+			const nV = normalize( sceneNormal.sample( suv ) );
+			const pV = getViewPosition( suv, depth.sample( suv ).r, cameraProjectionMatrixInverse );
+			const nDotV = max( dot( nV, normalize( pV.negate() ) ), 0 );
+			const mrS = mr.sample( suv );
+			const f0 = mix( float( 0.04 ), float( 0.8 ), mrS.r );
+			const fresnel = f0.add( float( 1 ).sub( f0 ).mul( pow( float( 1 ).sub( nDotV ), 5 ) ) );
+			const gloss = float( 1 ).sub( mrS.g ).pow( 2 );
+			hdr = vec4( hdr.rgb.add( ssrPass.rgb.mul( fresnel.mul( gloss ) ) ), hdr.a );
 
 		}
 
@@ -177,8 +191,9 @@ export class Post {
 
 		if ( q.bloom && ! off.has( 'off-bloom' ) ) {
 
-			// clamp what feeds bloom so the sky/sun disc doesn't flood the frame
-			const bloomPass: any = bloom( img.min( vec4( 8 ) ), this.bloomLevel, 0.5, 1.1 ); // strength, radius, threshold (linear HDR)
+			// clamp what feeds bloom so the sky/sun disc doesn't flood the frame. A camera lens only blooms real light
+			// sources: the threshold sits above lit surfaces (night bloom used to add ~50% to the whole frame's light)
+			const bloomPass: any = bloom( img.min( vec4( 4 ) ), this.bloomLevel, 0.35, 1.8 ); // strength, radius, threshold (linear HDR)
 			this.bloomU = bloomPass.strength;
 			let withBloom: any = img.add( bloomPass );
 			if ( q.lensflare ) {
@@ -186,7 +201,7 @@ export class Post {
 				const flare: any = lensflare( bloomPass, {
 					ghostTint: vec3( 0.9, 0.85, 0.8 ), threshold: float( 0.9 ), ghostSamples: float( 4 ), ghostSpacing: float( 0.25 ), ghostAttenuationFactor: float( 22 ), downSampleRatio: 4
 				} );
-				withBloom = withBloom.add( gaussianBlur( flare, null, 6 ).mul( 0.12 ) );
+				withBloom = withBloom.add( gaussianBlur( flare, null, 6 ).mul( 0.05 ) );
 
 			}
 
