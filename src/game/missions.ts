@@ -24,6 +24,8 @@ export interface MissionDef {
 	arcade?: boolean;
 	rings?: number; altMin?: number; altMax?: number; // rings / chase route (y in world units)
 	pickup?: number; drop?: number; fragile?: boolean; // delivery pad indices
+	/** first job: on-screen key prompts, and the car eases off before the pad and before walls */
+	coach?: boolean;
 	/** street level: deliveries use the low-rise rooftop pads between the towers */
 	low?: boolean;
 	targetSpeed?: number; scanTime?: number; // chase
@@ -251,6 +253,8 @@ export interface MissionState {
 	done: boolean;
 	failed: string | null;
 	status: string;
+	/** coached missions: what to press now, as "KEY · what it does" */
+	tip?: string;
 	progress: number; // 0..1
 	/** seconds of "3-2-1" left before the clock starts (car is held on the start line) */
 	countdown: number;
@@ -731,6 +735,7 @@ export class MissionRunner {
 
 			}
 
+			if ( s.def.coach ) this.coach( dt, car, pad, flat );
 			if ( s.def.fragile && car.hull < 0.999 ) s.damaged = true;
 			s.status = s.stage === 0 ? `Pick up at ${pad.name}` : `Deliver to ${pad.name}`;
 			s.progress = ( s.stage + Math.min( 1, s.hold / 1.5 ) ) / 2;
@@ -747,6 +752,43 @@ export class MissionRunner {
 			if ( this.routeT >= 0.995 ) return this.fail( 'The rogue escaped' );
 
 		}
+
+	}
+
+	/**
+	 * First-flight help. Pads sit on rooftops below the flight line, so a new pilot who just holds W used to sail
+	 * over the pickup into the tower behind it. Horizontal speed is eased down near the pad and ahead of walls
+	 * (steering, climbing and descending stay fully manual), and `tip` says which key to press next.
+	 */
+	private coach( dt: number, car: Vehicle, pad: Pad, flat: number ) {
+
+		const s = this.state!, p = car.root.position, v = car.velocity;
+		const speed = Math.hypot( v.x, v.z ), over = p.y - pad.pos.y;
+		let cap = Infinity, wall = Infinity;
+		if ( flat < 80 ) {
+
+			const closing = v.x * ( pad.pos.x - p.x ) + v.z * ( pad.pos.z - p.z ) > 0;
+			cap = flat < pad.radius ? 0.5 : closing ? Math.max( 2, ( flat - pad.radius * 0.5 ) * 0.5 ) : 3; // all but stops over the pad
+
+		}
+		if ( speed > 1 && this.ctx ) {
+
+			wall = this.ctx.ahead( new THREE.Vector3( p.x, p.y + 0.8, p.z ), new THREE.Vector3( v.x / speed, 0, v.z / speed ), 80 );
+			cap = Math.min( cap, Math.max( 2.5, ( wall - 8 ) * 0.8 ) );
+
+		}
+		if ( speed > cap && car.rb ) {
+
+			const k = ( cap + ( speed - cap ) * Math.exp( - dt * 12 ) ) / speed, lv = car.rb.linvel();
+			car.rb.setLinvel( { x: lv.x * k, y: lv.y, z: lv.z * k }, true );
+
+		}
+
+		if ( flat < pad.radius ) s.tip = over > 2 ? 'E · Hold to land on the pad' : over < - 1 ? 'Q · Climb, the pad is above you' : 'Space · Hold still on the pad';
+		else if ( flat < 80 && car.forward.x * ( pad.pos.x - p.x ) + car.forward.z * ( pad.pos.z - p.z ) < 0 ) s.tip = 'S · Back up, the pad is behind you';
+		else if ( wall < 30 ) s.tip = 'Q · Climb over the building, or steer around it';
+		else if ( over < 3 ) s.tip = 'Q · Climb, the pad is above you';
+		else s.tip = 'W · Fly to the orange beam of light';
 
 	}
 

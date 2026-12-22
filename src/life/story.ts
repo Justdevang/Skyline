@@ -9,6 +9,7 @@
  * Each beat unlocks on a day (and after an earlier beat), arrives as a phone message, and plays
  * as a dialogue scene. A beat can offer a choice and/or a story job; the outro plays on success.
  */
+import { isTouch } from '../core/input';
 import type { MissionDef } from '../game/missions';
 import type { Mood } from './cast';
 
@@ -40,8 +41,8 @@ export const STORY: Beat[] = [
 			{ who: 'nova', text: 'Kestrel is small. Three pilots, one office above a noodle bar, and Aurex Logistics trying to swallow us whole. So every on-time drop matters.', mood: 'worried' },
 			{ who: 'nova', text: 'First job: lunch order for the folks at Meridian One. Pick it up, drop it off, keep it warm.' }
 		],
-		choices: [ { label: 'Let\'s go', accept: true }, { label: 'Give me a minute', later: true, reply: [ { who: 'nova', text: 'Sure. It\'s on your phone when you\'re ready. Press Tab.' } ] } ],
-		job: { title: 'Lunch Run', brief: 'Pick up the lunch order and drop it at the office tower.', type: 'delivery', seed: 101, pickup: 0, drop: 1, time: 170, gold: 65, silver: 100, pay: 160, xp: 220, label: 'Kestrel Courier · Story', career: 'courier' },
+		choices: [ { label: 'Let\'s go', accept: true }, { label: 'Give me a minute', later: true, reply: [ { who: 'nova', text: `Sure. It's on your phone when you're ready.${isTouch ? '' : ' Press Tab.'}` } ] } ],
+		job: { title: 'Lunch Run', brief: 'Pick up the lunch order and drop it at the office tower.', type: 'delivery', seed: 101, pickup: 0, drop: 1, coach: true, time: 170, gold: 65, silver: 100, pay: 160, xp: 220, label: 'Kestrel Courier · Story', career: 'courier' },
 		outro: [
 			{ who: 'nova', text: 'Delivered, warm, and nobody died. You might be good at this.', mood: 'happy' },
 			{ who: 'nova', text: 'The job board on your phone has more work every day. Take what you like. Story stuff, I\'ll message you.' }

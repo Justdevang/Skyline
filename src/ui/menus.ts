@@ -34,7 +34,8 @@ export interface MenuHooks {
 	onPlay: () => void;
 	onQuality: ( q: QualityName ) => void;
 	onFov: ( v: number ) => void;
-	onPost: () => void; // motion blur / grain toggled → rebuild pipeline
+	onPost: () => void; // motion blur toggled → rebuild pipeline
+	onGrain: ( on: boolean ) => void;
 	onVolume: ( v: number ) => void;
 	onPhotoClose: () => void;
 	onPhotoSave: () => void;
@@ -47,6 +48,9 @@ export function initMenus( h: MenuHooks, currentQuality: QualityName ) {
 	$( 'btn-play' ).addEventListener( 'click', () => h.onPlay() );
 	$( 'btn-settings' ).addEventListener( 'click', () => $( 'settings' ).classList.remove( 'hidden' ) );
 	$( 'settings-close' ).addEventListener( 'click', () => $( 'settings' ).classList.add( 'hidden' ) );
+
+	$( 'btn-credits' ).addEventListener( 'click', () => { $( 'credits' ).classList.remove( 'hidden' ); $( 'credits-close' ).focus(); } );
+	$( 'credits-close' ).addEventListener( 'click', () => $( 'credits' ).classList.add( 'hidden' ) );
 
 	const q = $<HTMLSelectElement>( 'set-quality' );
 	q.value = currentQuality;
@@ -81,7 +85,7 @@ export function initMenus( h: MenuHooks, currentQuality: QualityName ) {
 	};
 
 	bindCheck( 'set-mblur', 'motionBlur', h.onPost );
-	bindCheck( 'set-grain', 'grain', h.onPost );
+	bindCheck( 'set-grain', 'grain', () => h.onGrain( settings.grain ) );
 	bindCheck( 'set-fps', 'showFps' );
 
 	// photo mode

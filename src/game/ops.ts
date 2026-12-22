@@ -22,6 +22,7 @@
  * `hot` (food that cools by the second). Integrity sets the pay; at 15 % the cargo is lost.
  * Characters talk over the radio as each step starts.
  */
+import { isTouch } from '../core/input';
 import * as THREE from 'three/webgpu';
 import { STREET_Y, pads, lowPads, CAR_SPAWN, type Pad } from '../world/layout';
 import { ROAD_X, ROAD_Z } from '../world/streets';
@@ -69,6 +70,8 @@ export interface MissionCtx {
 	stars(): number;
 	/** nothing solid between a and b (ignoring the player's car) */
 	los( a: THREE.Vector3, b: THREE.Vector3 ): boolean;
+	/** metres to the first solid thing along `dir` (unit), up to `max`; our own car doesn't count */
+	ahead: ( from: THREE.Vector3, dir: THREE.Vector3, max: number ) => number;
 	say( who: string, text: string ): void;
 	/** world position of the walking player's right hand (null: no model) */
 	hand(): THREE.Vector3 | null;
@@ -586,7 +589,7 @@ export class Operation {
 
 				// the wreck: walk to the driver's door
 				if ( 'actor' in st.to && this.actor ) s.target.copy( this.actor.pos ).add( new THREE.Vector3( 1.6, 0, 0 ).applyQuaternion( this.actor.g.quaternion ) );
-				if ( inCar ) { say( car.landed && car.speed < 4 ? `Press F to step out, then ${st.action.toLowerCase()}` : 'Set down (E), then press F to step out', 0 ); break; }
+				if ( inCar ) { say( car.landed && car.speed < 4 ? `Press ${isTouch ? 'Exit' : 'F'} to step out, then ${st.action.toLowerCase()}` : isTouch ? 'Set down (Down), then press Exit' : 'Set down (E), then press F to step out', 0 ); break; }
 				const fd = Math.hypot( me.x - s.target.x, me.z - s.target.z );
 				const near = fd < 3.5 && Math.abs( me.y - s.target.y ) < 3;
 				this.hold = near ? this.hold + dt : Math.max( 0, this.hold - dt );
@@ -600,7 +603,7 @@ export class Operation {
 
 				s.target.copy( car.root.position );
 				if ( inCar ) return this.next( car, ctx );
-				say( this.held ? 'Carry it back to your car and press F' : 'Get back in the car (F)', 0 );
+				say( this.held ? `Carry it back to your car and press ${isTouch ? 'Use' : 'F'}` : `Get back in the car (${isTouch ? 'Use' : 'F'})`, 0 );
 				break;
 
 			}

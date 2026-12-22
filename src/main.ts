@@ -270,6 +270,7 @@ async function boot() {
 			return ! hit;
 
 		},
+		ahead: ( from, dir, max ) => phys.world.castRay( new phys.R.Ray( { x: from.x, y: from.y, z: from.z }, { x: dir.x, y: dir.y, z: dir.z } ), max, true, undefined, undefined, undefined, car.rb ?? undefined )?.timeOfImpact ?? max,
 		say: ( who, text ) => { gameUI.toast( who, text ); audio.chime(); },
 		hand: () => {
 
@@ -423,7 +424,7 @@ async function boot() {
 		ui.overlay( false ); ui.settings( false ); gameUI.closeMenu(); gameUI.hideResult();
 		audio.start( traffic.audioSources, steamVents );
 		if ( state === 'menu' ) { state = 'intro'; rig.startIntro(); ui.hud( true ); gameUI.show( true ); ui.hint( '' ); }
-		else { state = 'play'; beginLife(); }
+		else { state = 'play'; if ( ! missions.active && ! race.active ) beginLife(); } // resuming a run started from the title menu: the story waits
 		if ( isTouch ) ui.touch( true );
 		lockPointer();
 
@@ -456,7 +457,8 @@ async function boot() {
 	const exitPhoto = () => {
 
 		rig.exitPhoto();
-		post.dofEnabled = false; post.exposureMul.value = 1; post.build();
+		post.exposureMul.value = 1;
+		if ( post.dofEnabled ) { post.dofEnabled = false; post.build(); }
 		ui.photo( false ); ui.hud( true ); gameUI.show( true );
 		state = 'play';
 		if ( isTouch ) ui.touch( true );
@@ -514,7 +516,7 @@ async function boot() {
 	arcadeUI.onAgain = () => { refreshBoard(); startArcade(); };
 	arcadeUI.onMenu = arcadeToMenu;
 	document.getElementById( 'btn-arcade' )!.addEventListener( 'click', startArcade );
-	document.getElementById( 'btn-race' )!.addEventListener( 'click', () => { startPlaying(); setTimeout( () => startRace(), 50 ); } );
+	document.getElementById( 'btn-race' )!.addEventListener( 'click', () => raceFromMenu() );
 
 	// ---------------------------------------------------------------- gamepad, fullscreen, tab focus
 	const resultOpen = () => { const r = document.getElementById( 'result' ); return !! r && ! r.classList.contains( 'hidden' ); };
@@ -586,7 +588,21 @@ async function boot() {
 		raceGrid = race.start( raceFrom.pos, raceFrom.yaw, same );
 		car.hold( raceGrid.pos, raceGrid.yaw );
 		chase.snap();
-		gameUI.toast( race.title, 'Hit every ring. K starts a new course · R restarts · T last checkpoint.' );
+		gameUI.toast( race.title, isTouch ? 'Hit every ring.' : 'Hit every ring. K starts a new course · R restarts · T last checkpoint.' );
+
+	};
+	/** The menu's Street race: puts you in your car and on the grid, wherever you are (K in play needs you in a car). */
+	const raceFromMenu = () => {
+
+		if ( missions.active || police.stars > 0 ) { startPlaying(); startRace(); return; } // says why not
+		ui.overlay( false ); ui.settings( false ); gameUI.closeMenu(); gameUI.hideResult();
+		if ( state === 'menu' ) { ui.hud( true ); gameUI.show( true ); }
+		audio.start( traffic.audioSources, steamVents );
+		if ( mode === 'foot' ) { player.root.position.copy( car.root.position ); board(); }
+		state = 'play';
+		if ( isTouch ) ui.touch( true );
+		lockPointer();
+		startRace();
 
 	};
 	race.onCount = ( n ) => { gameUI.countdown( n ); if ( n > 0 ) audio.chime(); else audio.board(); };
@@ -678,6 +694,7 @@ async function boot() {
 		chase.snap();
 		gameUI.toast( m.title, m.brief );
 		state = 'play';
+		if ( isTouch ) ui.touch( true ); // runs started straight from the title menu need the buttons too
 		lockPointer();
 
 	};
@@ -809,6 +826,7 @@ async function boot() {
 		onQuality: ( q ) => { setSetting( 'qualityAuto', false ); applyQuality( q ); },
 		onFov: ( v ) => { camera.fov = v; camera.updateProjectionMatrix(); },
 		onPost: () => post.build(),
+		onGrain: ( on ) => post.setGrain( on ),
 		onVolume: ( v ) => audio.setVolume( v ),
 		onPhotoClose: exitPhoto,
 		onPhotoSave: () => { capture = true; },
@@ -832,10 +850,22 @@ async function boot() {
 	onKeyDown( ( code ) => {
 
 		if ( arcadeUI.open ) { if ( code === 'Escape' ) { arcadeUI.close(); arcadeToMenu(); } return; }
+		// a panel over the menu: only Esc (printed on it) does anything
+		const panel = [ 'settings', 'online', 'credits' ].find( ( id ) => ! document.getElementById( id )!.classList.contains( 'hidden' ) );
+		if ( panel ) { if ( code === 'Escape' ) document.getElementById( `${panel}-close` )!.click(); return; }
 		if ( code === 'KeyQ' && ( state === 'paused' || state === 'menu' ) && ! gameUI.menuOpen && ! lifeDir.open ) { startArcade(); return; }
 		if ( code === 'KeyO' && ( state === 'paused' || state === 'menu' ) && ! gameUI.menuOpen && ! lifeDir.open ) { netMenu.open( true ); return; }
 
 		if ( lifeDir.key( code ) ) return; // phone / home / dialogue screens eat keys while open
+		// keys printed on the start / pause menu (Enter on a focused button already clicks it)
+		if ( ( state === 'menu' || state === 'paused' ) && ! document.getElementById( 'overlay' )!.classList.contains( 'hidden' ) ) {
+
+			if ( ( code === 'Enter' || code === 'NumpadEnter' ) && ! ( document.activeElement instanceof HTMLButtonElement ) ) { startPlaying(); return; }
+			if ( code === 'KeyK' ) { raceFromMenu(); return; }
+			const btn = state === 'menu' ? ( { KeyM: 'btn-missions', KeyG: 'btn-garage', KeyJ: 'btn-achievements' } as Record<string, string> )[ code ] : undefined;
+			if ( btn ) { document.getElementById( btn )!.click(); return; }
+
+		}
 		const inArcade = !! missions.state?.def.arcade && missions.active;
 		if ( ( state === 'play' || state === 'paused' ) && ! gameUI.menuOpen && code === 'Tab' && ! inArcade ) { lifeDir.togglePhone(); return; }
 		if ( state === 'play' && code === 'KeyH' && ! inArcade ) { lifeDir.openHome(); return; }
@@ -864,10 +894,10 @@ async function boot() {
 			else if ( mode === 'car' ) {
 
 				// step out anywhere; in the air the car first sets down on whatever is below (street or roof)
-				if ( missions.active && ! missions.allowFoot ) gameUI.toast( 'Mission in progress', 'Finish or quit the mission (R restarts) to step out.' );
+				if ( missions.active && ! missions.allowFoot ) gameUI.toast( 'Mission in progress', isTouch ? 'Finish the mission to step out.' : 'Finish or quit the mission (R restarts) to step out.' );
 				else if ( car.landed && car.speed < 4 ) leaveCar();
 				else if ( autoLand && ! wrecked ) { autoLand = false; input.keys.delete( 'KeyC' ); input.keys.delete( 'KeyB' ); gameUI.toast( 'Landing cancelled', '' ); }
-				else { autoLand = true; gameUI.toast( 'Setting down', 'The car lands on the surface below, then you step out. F cancels.' ); }
+				else { autoLand = true; gameUI.toast( 'Setting down', 'The car lands on the surface below, then you step out. ' + ( isTouch ? 'Exit' : 'F' ) + ' cancels.' ); }
 
 			}
 
@@ -882,7 +912,7 @@ async function boot() {
 		if ( code === 'KeyN' ) cycleTime();
 		if ( code === 'F3' ) setSetting( 'showFps', ! settings.showFps );
 		if ( code === 'KeyT' && missions.active && mode === 'car' ) missions.respawn( car );
-		if ( code === 'KeyV' ) gameUI.toast( mode === 'car' ? chase.cycleView() : rig.cycleView(), 'Camera · V to change' );
+		if ( code === 'KeyV' ) gameUI.toast( mode === 'car' ? chase.cycleView() : rig.cycleView(), isTouch ? 'Camera' : 'Camera · V to change' );
 		if ( mode === 'foot' ) {
 
 			if ( code === 'KeyL' ) player.toggleFlashlight();
@@ -896,7 +926,7 @@ async function boot() {
 
 		clock.setMode( m );
 		if ( settings.timeMode !== m ) setSetting( 'timeMode', m );
-		gameUI.toast( TOD_LABEL[ m ], m === 'cycle' ? 'A full day passes in 24 minutes.' : 'Press N to change the time of day.' );
+		gameUI.toast( TOD_LABEL[ m ], m === 'cycle' ? 'A full day passes in 24 minutes.' : isTouch ? '' : 'Press N to change the time of day.' );
 
 	};
 	const cycleTime = () => setTime( TIME_ORDER[ ( TIME_ORDER.indexOf( clock.mode ) + 1 ) % TIME_ORDER.length ] );
@@ -1256,7 +1286,7 @@ async function boot() {
 			if ( mode === 'foot' && nearCar() ) gameUI.prompt( `F · Board the ${car.stats.name}` );
 			else if ( stealable() >= 0 ) gameUI.prompt( 'F · Take this car' );
 			else if ( mode === 'car' && ! ms && ! autoLand ) gameUI.prompt( car.landed && car.speed < 4 ? 'F · Step out' : car.speed < 8 ? 'F · Land and step out' : '' );
-			else gameUI.prompt( '' );
+			else gameUI.prompt( mode === 'car' && ms?.tip && ms.countdown <= 0 ? ms.tip : '' );
 
 		}
 

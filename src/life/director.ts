@@ -4,6 +4,7 @@
  *   evening at home → sleep (rent) → next day.
  * Screens: life bar (HUD), phone (Tab), home interior (H at home), dialogue scenes, new-day card.
  */
+import { isTouch } from '../core/input';
 import type { MissionDef, MissionState } from '../game/missions';
 import { reward } from '../game/progress';
 import { life, saveLife, HOMES, CAREERS, RANK_REP, rankOf, rankProgress, addRep, message, unread, sleep, spend, credits, type Career, type HomeId } from './life';
@@ -79,7 +80,7 @@ export class LifeDirector {
 					<div class="dialog-name"><b id="dialog-who"></b><span id="dialog-role"></span></div>
 					<p id="dialog-text"></p>
 					<div id="dialog-choices" class="dialog-choices"></div>
-					<div class="dialog-hint"><kbd>Space</kbd> Continue</div>
+					<div class="dialog-hint">${isTouch ? 'Tap to continue' : '<kbd>Space</kbd> Continue'}</div>
 				</div>
 			</div>
 			<div id="newday" class="newday hidden"><div class="newday-card"><span class="eyebrow" id="nd-eyebrow"></span><h2 id="nd-title"></h2><div id="nd-lines" class="nd-lines"></div><p id="nd-radio" class="nd-radio"></p><button class="btn primary" data-act="startday">Start the day</button></div></div>`;
@@ -114,13 +115,13 @@ export class LifeDirector {
 	update( dt: number, playing: boolean ) {
 
 		const h = this.hooks.getHour();
-		this.el[ 'life-bar' ].innerHTML = `<span>Day ${life.day}</span><span>${fmtHour( h )}</span><b>${cr( credits() )}</b>${life.rentOwed ? `<em>Owe ${cr( life.rentOwed )}</em>` : `<span>Rent ${HOMES[ life.home ].rent}/night</span>`}${unread() ? `<i class="dot-badge">${unread()}</i>` : ''}`;
+		this.el[ 'life-bar' ].innerHTML = `<span>Day ${life.day}</span><span>${fmtHour( h )}</span><b>${cr( credits() )}</b>${life.rentOwed ? `<em>Owe ${cr( life.rentOwed )}</em>` : `<span class="lb-rent">Rent ${HOMES[ life.home ].rent}/night</span>`}${unread() ? `<i class="dot-badge">${unread()}</i>` : ''}`;
 		this.hourSaveT += dt;
 		if ( this.hourSaveT > 5 ) { this.hourSaveT = 0; life.hour = h; saveLife(); }
 		if ( playing && ( h >= 23.25 || h < 4 ) && this.lateWarnedDay !== life.day ) {
 
 			this.lateWarnedDay = life.day;
-			this.hooks.toast( 'It\'s getting late', 'Fly home and press H to sleep. Rent is paid overnight.' );
+			this.hooks.toast( 'It\'s getting late', isTouch ? 'Fly home, then open Home on your phone to sleep. Rent is paid overnight.' : 'Fly home and press H to sleep. Rent is paid overnight.' );
 
 		}
 
@@ -231,7 +232,7 @@ export class LifeDirector {
 			if ( ! this.unlocked( b ) ) continue;
 			if ( message( b.id, b.from, b.preview ) ) {
 
-				this.hooks.toast( `Message from ${CAST[ b.from ].name}`, `${b.preview}  (Tab)` );
+				this.hooks.toast( `Message from ${CAST[ b.from ].name}`, isTouch ? b.preview : `${b.preview}  (Tab)` );
 				this.hooks.sound( 'chime' );
 				if ( b.auto && ! this.open ) setTimeout( () => this.playBeat( b ), 1200 );
 
@@ -250,11 +251,16 @@ export class LifeDirector {
 
 	}
 
+	private choicesAt = 0;
 	private showChoices( b: Beat ) {
 
 		const choices = b.choices ?? [ { label: b.job ? 'Accept' : 'Continue', accept: !! b.job } ];
 		const box = this.el[ 'dialog-choices' ];
 		box.innerHTML = choices.map( ( c, i ) => `<button class="btn ${i === 0 ? 'primary' : ''}" data-choice="${i}">${esc( c.label )}</button>` ).join( '' );
+		// keyboard: the first choice takes focus after a beat, so mashing Space through the lines can't accept a job
+		const shown = this.choicesAt = performance.now();
+		setTimeout( () => { if ( this.choicesAt === shown ) box.querySelector<HTMLButtonElement>( '[data-choice]' )?.focus(); }, 350 );
+		box.onkeydown = ( e ) => { if ( e.repeat && ( e.code === 'Enter' || e.code === 'NumpadEnter' ) ) e.preventDefault(); }; // a held Enter is not an answer
 		box.onclick = ( e ) => {
 
 			const i = Number( ( e.target as HTMLElement ).closest<HTMLButtonElement>( '[data-choice]' )?.dataset.choice );
@@ -527,6 +533,8 @@ export class LifeDirector {
 		if ( ! this.open ) return false;
 		if ( ! this.el.dialog.classList.contains( 'hidden' ) ) {
 
+			const on = ( document.activeElement as HTMLElement | null )?.closest<HTMLButtonElement>( '[data-choice]' );
+			if ( this.el[ 'dialog-choices' ].children.length ) { if ( code === 'Space' ) on?.click(); return true; } // Enter clicks the focused button by itself
 			if ( code === 'Space' || code === 'Enter' ) { this.advance(); return true; }
 			return true;
 

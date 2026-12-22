@@ -52,6 +52,7 @@ export class Post {
 	private beauty: any = null;
 	private traaNode: any = null;
 	private bloomU: any = null;
+	private graph: any = null; // the output node being drawn
 	private bloomLevel = 0.12;
 	/** bloom strength from the time of day (neon-heavy at night) */
 	setBloom( v: number ) { this.bloomLevel = v; if ( this.bloomU ) this.bloomU.value = v; }
@@ -94,8 +95,27 @@ export class Post {
 
 	}
 
+	/** Film grain is a uniform, so switching it compiles nothing. */
+	private grainAmount = uniform( 0 );
+	setGrain( on: boolean ) { this.grainAmount.value = on ? 0.025 : 0; }
+
+	/**
+	 * Free the render targets and materials of a graph that is no longer drawn. three.js doesn't do this when
+	 * `outputNode` changes: every rebuild used to leave ~140 MB of textures behind. Only nodes that own GPU
+	 * resources (passes, render-to-texture nodes) override dispose(); shared uniforms are left alone.
+	 */
+	private free( graph: any, extra: any[] ) {
+
+		const owners = new Set<any>( extra.filter( Boolean ) );
+		graph?.traverse( ( n: any ) => { if ( n.dispose !== THREE.Node.prototype.dispose ) owners.add( n ); } );
+		owners.forEach( ( n ) => n.dispose() );
+
+	}
+
 	build() {
 
+		const old = this.graph, oldPasses = [ this.scenePass, this.aoPass, this.ssrPass, this.beauty, this.traaNode ];
+		this.aoPass = this.ssrPass = this.traaNode = this.bloomU = null; // presets without them must not keep the old ones
 		const q = this.quality;
 		const off = new URLSearchParams( location.search ); // debug: ?off-ssr&off-ao&off-shafts&off-bloom&off-traa
 		const scenePass = pass( this.scene, this.camera );
@@ -243,10 +263,13 @@ export class Post {
 		out = chromaticAberration( out, float( 0.04 ), vec2( 0.5, 0.5 ), float( 1.0 ) );
 		const v = length( screenUV.sub( 0.5 ).mul( vec2( 1.0, 0.85 ) ) );
 		out = vec4( out.rgb.mul( smoothstep( 0.95, 0.35, v ).mul( 0.22 ).add( 0.78 ) ), 1 );
-		if ( settings.grain ) out = film( out, float( 0.025 ) );
+		this.setGrain( settings.grain );
+		out = film( out, this.grainAmount );
 
 		this.pipeline.outputNode = out;
 		this.pipeline.needsUpdate = true;
+		this.graph = out;
+		if ( old ) this.free( old, oldPasses );
 
 	}
 

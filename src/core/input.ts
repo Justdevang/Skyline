@@ -41,8 +41,12 @@ export const BIND = {
 export const held = ( list: string[] ) => list.some( ( k ) => input.keys.has( k ) );
 
 /** A full-screen menu (start / pause, game menu, result, settings, online) is up: keyboard focus belongs to it. */
-const MENU_LAYERS = '#overlay:not(.hidden), #menu:not(.hidden), #result:not(.hidden), #settings:not(.hidden), #online:not(.hidden)';
+const MENU_LAYERS = '#overlay:not(.hidden), #menu:not(.hidden), #result:not(.hidden), #settings:not(.hidden), #online:not(.hidden), #credits:not(.hidden)';
 export const menuLayerOpen = () => !! document.querySelector( MENU_LAYERS );
+/** Story choices on screen: Tab moves between them (elsewhere in life mode Tab is the phone). */
+const choicesOpen = () => !! document.querySelector( '#dialog:not(.hidden) [data-choice]' );
+/** Screens where the arrow keys move between buttons: the menus plus the life screens. */
+export const arrowNavOpen = () => menuLayerOpen() || choicesOpen() || !! document.querySelector( '#phone:not(.hidden), #home:not(.hidden), #newday:not(.hidden)' );
 
 export const isTouch = matchMedia( '(pointer: coarse)' ).matches || 'ontouchstart' in window;
 
@@ -51,7 +55,7 @@ export function initInput( canvas: HTMLCanvasElement ) {
 	window.addEventListener( 'keydown', ( e ) => {
 
 		if ( ( e.target as HTMLElement )?.tagName === 'INPUT' || ( e.target as HTMLElement )?.tagName === 'SELECT' ) return;
-		if ( e.code === 'Tab' && menuLayerOpen() ) return; // native Tab / Shift+Tab focus order inside menus
+		if ( e.code === 'Tab' && ( menuLayerOpen() || choicesOpen() ) ) return; // native Tab / Shift+Tab focus order inside menus
 		if ( e.code === 'Space' || e.code === 'Tab' ) e.preventDefault();
 		if ( ! input.keys.has( e.code ) ) {
 
@@ -90,6 +94,8 @@ export function initInput( canvas: HTMLCanvasElement ) {
 	if ( isTouch ) initTouch( canvas );
 
 }
+
+document.body.classList.toggle( 'touch-ui', isTouch ); // the HUD has its own layout around the touch controls
 
 /** Virtual joystick (left) + drag-to-look anywhere else. */
 function initTouch( canvas: HTMLCanvasElement ) {
@@ -149,6 +155,9 @@ function initTouch( canvas: HTMLCanvasElement ) {
 	hold( 'touch-brake', () => { input.keys.add( 'KeyB' ); brake?.classList.add( 'on' ); }, () => { input.keys.delete( 'KeyB' ); brake?.classList.remove( 'on' ); } );
 	document.getElementById( 'touch-cam' )?.addEventListener( 'pointerdown', () => keyDownHandlers.forEach( ( fn ) => fn( 'KeyV' ) ) );
 	document.getElementById( 'touch-act' )?.addEventListener( 'pointerdown', () => keyDownHandlers.forEach( ( fn ) => fn( 'KeyF' ) ) );
+	// buttons that stand in for a key (pause, phone, last checkpoint, restart). On click, not pointerdown:
+	// the menu that opens would otherwise appear under the finger and take the release
+	for ( const b of document.querySelectorAll<HTMLElement>( '[data-key]' ) ) b.addEventListener( 'click', () => { b.blur(); keyDownHandlers.forEach( ( fn ) => fn( b.dataset.key! ) ); } );
 	const run = document.getElementById( 'touch-run' )!;
 	run.addEventListener( 'pointerdown', () => { input.touchRun = ! input.touchRun; run.style.background = input.touchRun ? 'rgba(57,230,255,.3)' : ''; } );
 

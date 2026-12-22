@@ -7,7 +7,7 @@
  *           Start pause · View/Select phone · LB checkpoint · D-pad down home · D-pad up time of day
  * In menus: D-pad / left stick moves between buttons · A press · B back
  */
-import { input, emitKey, menuLayerOpen } from './input';
+import { input, emitKey, arrowNavOpen } from './input';
 
 const DEAD = 0.18;
 const dz = ( v: number ) => ( Math.abs( v ) < DEAD ? 0 : ( v - Math.sign( v ) * DEAD ) / ( 1 - DEAD ) );
@@ -176,7 +176,7 @@ function navigate( key: string ) {
 // keyboard arrows move focus the same way the D-pad does, while a menu is up
 window.addEventListener( 'keydown', ( e ) => {
 
-	if ( ! e.isTrusted || ! e.key.startsWith( 'Arrow' ) || ! menuLayerOpen() ) return; // isTrusted: navigate() re-dispatches arrows to the focused control
+	if ( ! e.isTrusted || ! e.key.startsWith( 'Arrow' ) || ! arrowNavOpen() ) return; // isTrusted: navigate() re-dispatches arrows to the focused control
 	const t = e.target as HTMLElement;
 	if ( t.tagName === 'INPUT' || t.tagName === 'SELECT' ) return;
 	e.preventDefault();

@@ -8,6 +8,7 @@ import { MISSIONS, CHAPTERS, chapterUnlocked, type MissionDef, type MissionState
 import { CARS, PAINT_SWATCHES, type CarId } from '../game/vehicle';
 import type { Tower } from '../world/city';
 import { GRID, pads, CAR_SPAWN } from '../world/layout';
+import { isTouch } from '../core/input';
 
 const $ = <T extends HTMLElement = HTMLElement>( id: string ) => document.getElementById( id ) as T;
 const esc = ( s: string ) => s.replace( /[&<>"']/g, ( c ) => ( { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', '\'': '&#39;' } as any )[ c ] );
@@ -21,6 +22,8 @@ const objectives = ( m: MissionDef ) => ( m.steps ?? [] ).flatMap( ( st: any ) =
 	st.do === 'go' ? ( st.ground ? 'Drive only' : st.land ? 'Land' : 'Fly' ) : st.do === 'foot' ? ( /^hand/i.test( st.action ) ? 'Hand over' : st.action.split( ' ' )[ 0 ] ) : STEP_NAME[ st.do ]
 ] ).filter( Boolean ).filter( ( v, i, a ) => v !== a[ i - 1 ] ).join( ' · ' );
 const fmt = ( s: number ) => `${Math.floor( s / 60 )}:${String( Math.floor( s % 60 ) ).padStart( 2, '0' )}`;
+
+const TOUCH_NAMES: Record<string, string> = { Q: 'Climb', E: 'Down', W: 'Stick', S: 'Stick', Space: 'Brake' };
 
 export class GameUI {
 
@@ -64,6 +67,8 @@ export class GameUI {
 		if ( p.dataset.t === text ) return;
 		p.dataset.t = text;
 		const m = /^(\w+) · (.*)$/.exec( text );
+		// on touch, name the on-screen button instead of the key
+		if ( m && isTouch ) m[ 1 ] = m[ 1 ] === 'F' ? $( 'touch-act' ).textContent! : TOUCH_NAMES[ m[ 1 ] ] ?? m[ 1 ];
 		p.innerHTML = m ? `<kbd>${esc( m[ 1 ] )}</kbd>${esc( m[ 2 ] )}` : esc( text );
 		p.classList.toggle( 'on', !! text );
 
@@ -306,6 +311,10 @@ export class GameUI {
 		w.classList.remove( 'hidden' );
 		w.classList.toggle( 'edge', edge );
 		w.classList.toggle( 'chase', kind === 'chase' );
+		// off-screen marker on touch: keep it in the clear band between the mission card and the controls
+		const wide = innerWidth > innerHeight;
+		if ( isTouch && ( edge || wide ) ) y = Math.min( y, innerHeight - ( wide ? 175 : 400 ) ); // wide: the instruments sit bottom centre, under the car
+		if ( isTouch && edge ) y = Math.max( y, wide ? 165 : 230 );
 		w.style.transform = `translate(${x.toFixed( 1 )}px, ${y.toFixed( 1 )}px) translate(-50%, -50%)`;
 		$( 'wp-dist' ).textContent = dist >= 1000 ? `${( dist / 1000 ).toFixed( 1 )} km` : `${Math.round( dist )} m`;
 
