@@ -10,6 +10,7 @@
  */
 import * as THREE from 'three/webgpu';
 import { fetchPack } from '../core/assets';
+import { isPhone } from '../core/settings';
 import { texture, vec2, vec3, vec4, float, mix, abs, pow, mx_noise_float, normalize, dot, max } from 'three/tsl';
 
 export type TexSet = { col: THREE.Texture; nrm: THREE.Texture };
@@ -159,6 +160,13 @@ async function loadFromPolyHaven( anisotropy: number, onProgress?: ( p: number )
 export function samplePlanar( set: TexSet, xz: any, metresPerTile: number ) {
 
 	const uv = xz.div( metresPerTile );
+	if ( isPhone ) { // one sample, no de-tiling: half the texture reads and a much shorter shader to compile
+
+		const c4 = texture( set.col, uv );
+		return { col: c4.rgb, rough: c4.a, nrm: texture( set.nrm, uv ).xyz, mask: float( 0.5 ) };
+
+	}
+
 	// second sample: rotated ~37°, scaled 0.73, offset — blended by large-scale noise
 	const c = Math.cos( 0.65 ), s = Math.sin( 0.65 );
 	const uv2 = vec2( uv.x.mul( c ).sub( uv.y.mul( s ) ), uv.x.mul( s ).add( uv.y.mul( c ) ) ).mul( 0.73 ).add( vec2( 0.31, 0.57 ) );
@@ -184,6 +192,7 @@ export function sampleTriplanar( set: TexSet, p: any, n: any, metresPerTile: num
 	const sx = p.zy.div( metresPerTile ), sy = p.xz.div( metresPerTile ), sz = p.xy.div( metresPerTile );
 	const cx = texture( set.col, sx ), cy = texture( set.col, sy ), cz = texture( set.col, sz );
 	const col4 = cx.mul( w.x ).add( cy.mul( w.y ) ).add( cz.mul( w.z ) );
+	if ( isPhone ) return { col: col4.rgb, rough: col4.a, nrmWorld: n } as never; // the geometry's own normal: three fewer reads
 	// whiteout normal blend
 	const tn = ( t: any ) => t.xyz.mul( 2 ).sub( 1 );
 	const nx = tn( texture( set.nrm, sx ) ), ny = tn( texture( set.nrm, sy ) ), nz = tn( texture( set.nrm, sz ) );

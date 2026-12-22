@@ -8,6 +8,7 @@
 import * as THREE from 'three/webgpu';
 import { todU } from '../world/tod';
 import { TEX, sampleTriplanar } from './textures';
+import { isPhone } from '../core/settings';
 import {
 	Fn, float, vec2, vec3, color, positionWorld, positionView, normalView, faceDirection,
 	dFdx, dFdy, mx_fractal_noise_float, mx_noise_float, mix, smoothstep, uniform, abs, normalWorld, cameraViewMatrix, vec4, normalize
@@ -17,7 +18,7 @@ import {
 export const worldToViewNormal = ( n: any ) => normalize( cameraViewMatrix.mul( vec4( n, 0 ) ).xyz );
 
 /** Fractal noise remapped to ~[0,1]. */
-export const fbm = ( p: any, octaves = 4 ) => mx_fractal_noise_float( p, octaves, 2.0, 0.5, 1.0 ).mul( 0.5 ).add( 0.5 );
+export const fbm = ( p: any, octaves = 4 ) => mx_fractal_noise_float( p, isPhone ? Math.min( octaves, 2 ) : octaves, 2.0, 0.5, 1.0 ).mul( 0.5 ).add( 0.5 );
 export const noise01 = ( p: any ) => mx_noise_float( p ).mul( 0.5 ).add( 0.5 );
 
 /**

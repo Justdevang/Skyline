@@ -76,7 +76,7 @@ export function initMenus( h: MenuHooks, currentQuality: QualityName ) {
 	bindRange( 'set-sens', 'out-sens', 'sensitivity', ( v ) => v.toFixed( 2 ) );
 	bindRange( 'set-vol', 'out-vol', 'volume', ( v ) => `${Math.round( v * 100 )}%`, h.onVolume );
 
-	const bindCheck = ( id: string, key: 'motionBlur' | 'grain' | 'showFps', cb?: () => void ) => {
+	const bindCheck = ( id: string, key: 'motionBlur' | 'grain' | 'showFps' | 'cap30', cb?: () => void ) => {
 
 		const el = $<HTMLInputElement>( id );
 		el.checked = settings[ key ];
@@ -87,6 +87,7 @@ export function initMenus( h: MenuHooks, currentQuality: QualityName ) {
 	bindCheck( 'set-mblur', 'motionBlur', h.onPost );
 	bindCheck( 'set-grain', 'grain', () => h.onGrain( settings.grain ) );
 	bindCheck( 'set-fps', 'showFps' );
+	bindCheck( 'set-cap30', 'cap30' );
 
 	// photo mode
 	const exp = $<HTMLInputElement>( 'ph-exp' ), focus = $<HTMLInputElement>( 'ph-focus' ), ap = $<HTMLInputElement>( 'ph-ap' ), dof = $<HTMLInputElement>( 'ph-dof' );

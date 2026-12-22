@@ -14,6 +14,7 @@
  *    shadows you can see.
  */
 import * as THREE from 'three/webgpu';
+import { DETAIL_RANGE } from '../core/settings';
 import { colliderSources } from './layout';
 
 // --------------------------------------------------------------------------- occlusion buffer
@@ -190,7 +191,7 @@ export class ChunkGrid {
 			attrNames: opts.attrNames ?? [],
 			castShadow: opts.castShadow ?? false,
 			receiveShadow: opts.receiveShadow ?? false,
-			hideBeyond: opts.hideBeyond ?? Infinity,
+			hideBeyond: ( opts.hideBeyond ?? Infinity ) * DETAIL_RANGE,
 			colored: items.some( ( i ) => i.color )
 		} );
 

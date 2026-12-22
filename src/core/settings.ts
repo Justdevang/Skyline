@@ -4,6 +4,9 @@
  * SSR / GTAO / god-ray sample counts and particle budgets.
  */
 
+/** A phone (not a tablet or a touch laptop): small memory, and no fan, so sustained load makes it hot and slow. */
+export const isPhone = matchMedia( '(pointer: coarse)' ).matches && Math.min( screen.width, screen.height ) < 600;
+
 export type QualityName = 'low' | 'medium' | 'high' | 'ultra';
 
 export interface QualityPreset {
@@ -31,6 +34,11 @@ export const PRESETS: Record<QualityName, QualityPreset> = {
 	ultra: { renderScale: 0.9, maxPixelRatio: 2, shadowMapSize: 4096, cascades: 4, ssr: true, ssrQuality: 0.8, ao: true, godraySamples: 64, steamPerVent: 40, bloom: true, lensflare: true, probeRes: 2, cityDensity: 1.0 }
 };
 
+// Phones: Low, trimmed further. Frame time there is mostly the CPU submitting draws, not pixels.
+if ( isPhone ) Object.assign( PRESETS.low, { godraySamples: 12, steamPerVent: 8 } );
+/** Phones draw small street and roof detail to a shorter distance. */
+export const DETAIL_RANGE = isPhone ? 0.5 : 1;
+
 export interface UserSettings {
 	quality: QualityName | null; // null = auto-pick via benchmark
 	fov: number; // vertical degrees
@@ -42,11 +50,13 @@ export interface UserSettings {
 	timeMode: 'day' | 'sunset' | 'night' | 'cycle';
 	/** false once the player picks a graphics preset by hand (stops automatic downgrades) */
 	qualityAuto: boolean;
+	/** cap play at 30 fps: half the work, so a phone stays cooler and its battery lasts longer */
+	cap30: boolean;
 }
 
 const KEY = 'skyline-golden-hour:settings:v2';
 
-const DEFAULTS: UserSettings = { quality: null, fov: 38, sensitivity: 1, motionBlur: true, grain: true, showFps: false, volume: 0.7, timeMode: 'night', qualityAuto: true };
+const DEFAULTS: UserSettings = { quality: null, fov: 38, sensitivity: 1, motionBlur: ! isPhone, grain: true, showFps: false, volume: 0.7, timeMode: 'night', qualityAuto: true, cap30: isPhone };
 
 function load(): UserSettings {
 
@@ -58,6 +68,8 @@ function load(): UserSettings {
 			const saved = JSON.parse( raw );
 			// the city's look is now built around night: move players who never chose a time once
 			if ( ! localStorage.getItem( KEY + ':night' ) ) { localStorage.setItem( KEY + ':night', '1' ); if ( saved.timeMode === 'day' ) saved.timeMode = 'night'; }
+			// phones used to be benchmarked into Medium; unless the player picked a preset by hand, use the phone default
+			if ( isPhone && saved.cap30 === undefined ) { delete saved.motionBlur; if ( saved.qualityAuto !== false ) saved.quality = null; }
 			return { ...DEFAULTS, ...saved };
 
 		}

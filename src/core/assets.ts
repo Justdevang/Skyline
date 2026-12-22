@@ -4,7 +4,17 @@
  * the browser can't know a gzipped file's unpacked size up front, and the hash in the URL lets the host
  * cache files for good (public/_headers) while a changed file is still picked up at once.
  */
+import { isPhone } from './settings';
+
 declare const __ASSETS__: Record<string, { bytes: number; hash: string }>;
+
+/** Phones get the half-size copy of a pack when there is one (tools/build_phone_packs.mjs). */
+const forDevice = ( url: string ) => {
+
+	const small = url.replace( /\.b64\.json$/, '.phone.b64.json' );
+	return isPhone && small !== url && info( small ) ? small : url;
+
+};
 
 const info = ( url: string ) => __ASSETS__[ url.slice( url.indexOf( 'assets/' ) ) ];
 
@@ -30,8 +40,9 @@ async function tidy() {
 
 }
 
-async function download( url: string, onBytes?: ( n: number ) => void ): Promise<any> {
+async function download( pack: string, onBytes?: ( n: number ) => void ): Promise<any> {
 
+	const url = forDevice( pack );
 	for ( let attempt = 0; ; attempt ++ ) {
 
 		let got = 0;
@@ -63,7 +74,7 @@ const early = new Map<string, Promise<any>>();
 /** Download these packs in parallel. Resolves when all have finished; a failed one is reported by whoever loads it. */
 export async function prefetchPacks( urls: string[], onProgress: ( p: number ) => void ) {
 
-	const total = urls.reduce( ( s, u ) => s + ( info( u )?.bytes ?? 0 ), 0 ) || 1;
+	const total = urls.reduce( ( s, u ) => s + ( info( forDevice( u ) )?.bytes ?? 0 ), 0 ) || 1;
 	let got = 0;
 	await Promise.allSettled( urls.map( ( u ) => {
 

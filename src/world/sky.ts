@@ -25,7 +25,7 @@ import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
 import { LightProbeGrid } from 'three/addons/lighting/LightProbeGrid.js';
 import { sunDirection, SUN_COLOR, SUN_ELEVATION_DEG, STREET_Y } from './layout';
 import { todU, type TodState } from './tod';
-import type { QualityPreset } from '../core/settings';
+import { isPhone, type QualityPreset } from '../core/settings';
 
 export const fogParams = {
 	density: uniform( 0.00016 ),
@@ -124,7 +124,9 @@ export class Atmosphere {
 
 		// --- sun with cascaded shadows ---
 		const sun = new THREE.DirectionalLight( SUN_COLOR, 4.5 );
-		sun.castShadow = true;
+		// Phones: no sun shadows or light probes. Both add code to every material (slow to compile), and drawing the
+		// shadow maps would double the draw calls.
+		sun.castShadow = ! isPhone;
 		sun.shadow.mapSize.set( quality.shadowMapSize, quality.shadowMapSize );
 		sun.shadow.bias = - 0.0002;
 		sun.shadow.normalBias = 0.03;

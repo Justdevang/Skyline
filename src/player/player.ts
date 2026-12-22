@@ -4,6 +4,7 @@
  * footstep events (metal vs grate) and a shoulder-mounted flashlight.
  */
 import * as THREE from 'three/webgpu';
+import { isPhone } from '../core/settings';
 import { fetchPack, versioned } from '../core/assets';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -75,7 +76,7 @@ export class Player {
 
 		// shoulder flashlight (cookie-projected spot with shadows)
 		const fl = new THREE.SpotLight( 0xdff6ff, 0, 45, 0.42, 0.55, 1.6 );
-		fl.castShadow = true;
+		fl.castShadow = ! isPhone; // its shadow map redraws ~80 meshes every frame, torch on or off
 		fl.shadow.mapSize.set( 1024, 1024 );
 		fl.shadow.bias = - 0.0002;
 		fl.map = cookieTexture();

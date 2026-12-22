@@ -8,7 +8,7 @@
  * flight). Missions, XP levels, unlockable cars and achievements live in src/game/.
  */
 import * as THREE from 'three/webgpu';
-import { settings, PRESETS, type QualityName, setSetting, onSettingsChange } from './core/settings';
+import { settings, PRESETS, isPhone, type QualityName, setSetting, onSettingsChange } from './core/settings';
 import { initInput, input, onKeyDown, isTouch } from './core/input';
 import { TodClock, evalTod, applyTodGlobals, TOD_LABEL, type TodMode } from './world/tod';
 import { upgradeTextures, loadTexturePack } from './materials/textures';
@@ -63,7 +63,10 @@ async function boot() {
 	// `?q=low|medium|high|ultra` overrides the saved / benchmarked preset
 	const qParam = new URLSearchParams( location.search ).get( 'q' ) as QualityName | null;
 	if ( qParam && qParam in PRESETS ) settings.quality = qParam;
-	let quality: QualityName = settings.quality ?? 'high';
+	// Start at the best preset this kind of device may keep: starting a phone at High compiled every shader for it,
+	// benchmarked, then rebuilt for a lower preset. Phones skip the benchmark: it can't see the heat build up.
+	const topAuto: QualityName = isPhone ? 'low' : isTouch ? 'medium' : 'high';
+	let quality: QualityName = settings.quality ?? topAuto;
 	let preset = PRESETS[ quality ];
 	// WebGPU when available; automatic WebGL2 fallback otherwise. `?webgl` forces the fallback (testing).
 	const dbg = new URLSearchParams( location.search );
@@ -295,7 +298,7 @@ async function boot() {
 	await nextFrame();
 	atmosphere.update( player.root.position );
 	// The GPU probe baker needs the WebGPU backend; the WebGL2 fallback relies on IBL + hemisphere fill.
-	if ( backend === 'WebGPU' && ! dbg.has( 'noprobes' ) ) atmosphere.bakeProbes( renderer, preset, [ hero.group, player.root, car.root ] );
+	if ( backend === 'WebGPU' && ! isPhone && ! dbg.has( 'noprobes' ) ) atmosphere.bakeProbes( renderer, preset, [ hero.group, player.root, car.root ] );
 	loader.set( 0.7, 'Compiling shaders…' );
 	const post = new Post( renderer, scene, camera, preset );
 	post.exposure.value = tod.exposure; post.shaftStrength.value = tod.shafts; post.setBloom( tod.bloom );
@@ -314,7 +317,7 @@ async function boot() {
 	mark( `pipes after precompile ${pipeCount()}` );
 
 	// ---------------------------------------------------------------- quality benchmark (first run only)
-	if ( settings.quality === null ) {
+	if ( settings.quality === null && ! isPhone ) {
 
 		loader.set( 0.8, 'Measuring your GPU…' );
 		// Real frame pacing at High: plain rAF intervals (the old version added a 16 ms timeout per frame, i.e.
@@ -367,12 +370,12 @@ async function boot() {
 		}
 		mark( `benchmark p90 ${med.toFixed( 1 )} ms at pr ${renderer.getPixelRatio()}` );
 		quality = med < 18.5 ? 'high' : med < 26 ? 'medium' : 'low';
-		if ( isTouch && quality === 'high' ) quality = 'medium'; // phones/tablets: thermals + battery
+		if ( isTouch && quality === 'high' ) quality = 'medium'; // tablets: thermals + battery
 		console.info( `[skyline] benchmark p90 ${med.toFixed( 1 )} ms → ${quality}` );
 		// (nor a low score from a window that isn't in front: it may be partly covered and slowed down)
-		if ( med < THROTTLED && ( quality === 'high' || document.hasFocus() ) ) setSetting( 'quality', quality );
+		if ( med < THROTTLED && ( quality === topAuto || document.hasFocus() ) ) setSetting( 'quality', quality );
 		else console.warn( '[skyline] page was throttled while measuring: low quality for this session, measuring again next launch' );
-		if ( quality !== 'high' ) {
+		if ( quality !== topAuto ) {
 
 			// a different preset builds a new post graph: compile it now, behind the loading screen
 			loader.set( 0.9, 'Tuning for your device…' );
@@ -957,9 +960,12 @@ async function boot() {
 	// counting them made the governor drop High → Medium on an M4 that holds 60 fps at High.
 	const drs = {
 		get scale() { return res.scale; }, set scale( v: number ) { res.scale = v; },
-		win: [] as number[], slow: 0, fast: 0, cool: 4, lastDrop: - 99, lastUp: - 99, upLock: 0, age: 0, pipes: 0, refresh: 1000 / 60,
+		win: [] as number[], slow: 0, fast: 0, cool: 4, lastDrop: - 99, lastUp: - 99, upLock: 0, age: 0, pipes: 0, goal: 1000 / 60, refresh: 1000 / 60,
 		tick( realDt: number, now: number ) {
 
+			// the frame time we aim for: 33 ms when capped, or a capped game would always look slow
+			const goal = settings.cap30 ? 1000 / 30 : 1000 / 60;
+			if ( goal !== this.goal ) { this.goal = this.refresh = goal; this.win.length = 0; this.slow = this.fast = 0; }
 			if ( state !== 'play' && state !== 'intro' ) { this.win.length = 0; this.age = 0; return; }
 			const pipes = pipeCount();
 			const compiled = pipes !== this.pipes;
@@ -976,7 +982,7 @@ async function boot() {
 			const p50 = sorted[ Math.floor( sorted.length * 0.5 ) ], p90 = sorted[ Math.floor( sorted.length * 0.9 ) ];
 			this.refresh = Math.min( this.refresh, p50 ); // learns 120 Hz screens; stays 16.7 ms on 60 Hz
 			this.win.length = 0;
-			const slowMs = Math.max( 19.5, this.refresh * 1.2 );
+			const slowMs = Math.max( goal * 1.17, this.refresh * 1.2 );
 			const late = this.win.length ? 0 : sorted.filter( ( x ) => x > slowMs ).length / sorted.length; // >6% missed frames reads as stutter
 			this.slow = p90 > slowMs || late > 0.06 ? this.slow + 1 : 0;
 			this.fast = p90 < this.refresh * 1.06 ? this.fast + 1 : 0;
@@ -986,7 +992,7 @@ async function boot() {
 			if ( this.cool > 0 ) return;
 			let next = this.scale;
 			const prStep = this.slow >= 2 && this.scale <= 0.81 && renderer.getPixelRatio() > 1 && now - this.lastDrop > 8;
-			if ( this.slow >= 2 && ! prStep ) next = Math.max( 0.6, this.scale - ( p90 > 30 ? 0.15 : 0.1 ) );
+			if ( this.slow >= 2 && ! prStep ) next = Math.max( 0.6, this.scale - ( p90 > goal * 1.8 ? 0.15 : 0.1 ) );
 			else if ( this.fast >= 15 && this.upLock <= 0 ) next = Math.min( 1, this.scale + 0.05 );
 			if ( Math.abs( next - this.scale ) > 0.01 ) {
 
@@ -1032,7 +1038,14 @@ async function boot() {
 	const proxyOf: number[] = []; // traffic collider k → traffic car index (-1 = parked)
 
 	let coverCheck = 0, covered = false, idleAcc = 0;
+	let lastTick = 0;
 	renderer.setAnimationLoop( () => {
+
+		// 30 fps cap: skip the whole frame (simulation too), not just the drawing. Half a 120 Hz frame of slack,
+		// so a slightly early screen refresh isn't missed.
+		const tickAt = performance.now();
+		if ( settings.cap30 && tickAt - lastTick < 1000 / 30 - 4 ) return;
+		lastTick = tickAt;
 
 		timer.update();
 		gamepads.poll( Math.min( timer.getDelta(), 0.1 ) );
