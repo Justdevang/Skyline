@@ -11,7 +11,7 @@ import * as THREE from 'three/webgpu';
 import { settings, PRESETS, type QualityName, setSetting, onSettingsChange } from './core/settings';
 import { initInput, input, onKeyDown, isTouch } from './core/input';
 import { TodClock, evalTod, applyTodGlobals, TOD_LABEL, type TodMode } from './world/tod';
-import { loadTexturePack } from './materials/textures';
+import { upgradeTextures, loadTexturePack } from './materials/textures';
 import { staticBatch } from './core/batch';
 import { Districts, planDistricts } from './world/districts';
 import { Physics, GROUP_CAR, GROUP_TRAFFIC, groups } from './game/physics';
@@ -45,6 +45,7 @@ import { Player } from './player/player';
 import { CameraRig } from './player/camera';
 import { Post } from './post/pipeline';
 import { Hud } from './ui/hud';
+import { prefetchPacks } from './core/assets';
 import { loader, initMenus, ui, showError } from './ui/menus';
 import { Soundscape } from './audio/audio';
 // The hosted build sets VITE_CHARACTER to a JSON (.gltf) copy because some hosts will not serve .glb
@@ -53,7 +54,8 @@ const texUrl = `${import.meta.env.BASE_URL}${import.meta.env.VITE_TEXTURES ?? 'a
 const skycarUrl = `${import.meta.env.BASE_URL}${import.meta.env.VITE_SKYCAR ?? "assets/vehicles/skycar.glb"}`;
 
 // let the loader paint between heavy steps (rAF + a macrotask so the compositor really presents)
-const nextFrame = () => new Promise( ( r ) => requestAnimationFrame( () => setTimeout( () => r( null ), 16 ) ) );
+// a hidden page gets no animation frames, so a timer keeps loading going there
+const nextFrame = () => new Promise( ( r ) => { requestAnimationFrame( () => setTimeout( () => r( null ), 16 ) ); setTimeout( () => r( null ), 300 ); } );
 
 async function boot() {
 
@@ -86,7 +88,8 @@ async function boot() {
 	const mark = ( label: string ) => { loadTimes.push( [ label, Math.round( performance.now() - bootT0 ) ] ); };
 	const pipeCount = () => ( renderer as any )._pipelines?.caches.size ?? 0;
 	const loaderSet = loader.set.bind( loader );
-	loader.set = ( p: number, status?: string ) => { if ( status ) mark( status ); loaderSet( p, status ); };
+	const DL = 0.55; // share of the bar for downloads; the steps after them fill the rest
+	loader.set = ( p: number, status?: string ) => { if ( status ) mark( status ); loaderSet( DL + p * ( 1 - DL ), status ); };
 	const backend = ( renderer.backend as any ).isWebGPUBackend ? 'WebGPU' : 'WebGL2';
 	console.info( `[skyline] backend: ${backend}` );
 
@@ -95,8 +98,23 @@ async function boot() {
 	initInput( renderer.domElement );
 
 	// ---------------------------------------------------------------- textures (photo-scanned PBR sets)
+	const base = import.meta.env.BASE_URL;
+	const artPackUrl = `${base}${import.meta.env.VITE_ART ?? 'assets/art/pack.b64.json'}`, hdriUrl = `${base}assets/hdri/pack.b64.json`;
+	const tourerUrl = skycarUrl.replace( /skycar(\.b64\.json|\.glb)$/, 'tourer$1' );
+	mark( 'Downloading' );
+	loaderSet( 0, 'Downloading the city… 0%' );
+	let shown = 0;
+	await prefetchPacks( [
+		artPackUrl, ...( dbg.has( 'nohdri' ) ? [] : [ hdriUrl ] ), ...( dbg.has( 'notex' ) ? [] : [ texUrl ] ), characterUrl, skycarUrl, tourerUrl,
+		`${base}assets/vehicles/bike.b64.json`, `${base}assets/character/backpack.b64.json`, `${base}assets/props/lab.b64.json`
+	].filter( ( u ) => u.endsWith( '.json' ) ), ( p ) => { // (.glb copies, used by the dev server, load where they're needed)
+
+		const pc = Math.floor( p * 100 );
+		if ( pc !== shown ) { shown = pc; loaderSet( p * DL, `Downloading the city… ${pc}%` ); }
+
+	} );
 	loader.set( 0.02, 'Loading surfaces…' );
-	await loadArtPack( `${import.meta.env.BASE_URL}${import.meta.env.VITE_ART ?? 'assets/art/pack.b64.json'}` ); // portraits, homes, scenes (optional)
+	await loadArtPack( artPackUrl ); // portraits, homes, scenes (optional)
 	{ // title art on the loading screen, if made
 
 		const k = artUrl( 'keyart' ), l = artUrl( 'logo_game' ), el = document.getElementById( 'loader' );
@@ -105,22 +123,27 @@ async function boot() {
 
 	}
 	// HDRI skies (image-based lighting) download alongside the texture pack; installed before the first bake
-	const hdriP = dbg.has( 'nohdri' ) ? Promise.resolve( null ) : loadHdriPack( `${import.meta.env.BASE_URL}assets/hdri/pack.b64.json` );
+	const hdriP = dbg.has( 'nohdri' ) ? Promise.resolve( null ) : loadHdriPack( hdriUrl );
 	if ( ! dbg.has( 'notex' ) ) {
 
 		const aniso = quality === 'low' ? 4 : quality === 'medium' ? 8 : 16;
-		// 2K walls, road and sidewalk on High / Ultra when the device has the memory for them (+~360 MB of GPU
-		// textures); phones and small-memory machines keep the 1K pack
-		const mem = ( navigator as any ).deviceMemory ?? 8, phone = matchMedia( '(pointer: coarse)' ).matches && Math.min( screen.width, screen.height ) < 820;
-		const hd = ( quality === 'high' || quality === 'ultra' ) && mem >= 8 && ! phone && ! dbg.has( 'sdtex' );
-		await Promise.all( [
-			loadTexturePack( texUrl, aniso, ( p ) => loader.set( 0.02 + p * ( hd ? 0.015 : 0.03 ) ) ),
-			// split in two halves: static hosts such as Cloudflare Pages cap a file at 25 MiB
-			hd ? Promise.all( [ 1, 2 ].map( ( n ) => fetch( `${import.meta.env.BASE_URL}assets/textures/hd-${n}.b64.json` ).then( ( r ) => r.ok ? r.json() : null ) ) )
-				.then( ( [ a, b ] ) => a && b ? { ...a, ...b } : null ).catch( () => null ) : null
-		] ).then( async ( [ , hdPack ] ) => { if ( hdPack ) await loadTexturePack( hdPack, aniso, ( p ) => loader.set( 0.035 + p * 0.015 ) ); } );
+		await loadTexturePack( texUrl, aniso, ( p ) => loader.set( 0.02 + p * 0.03 ) );
 
 	}
+	// 2K walls, road and sidewalk on High / Ultra when the device has the memory for them (+~360 MB of GPU
+	// textures); phones and small-memory machines keep the 1K pack. 24 MB, so it streams in after the menu is up.
+	let hdAllowed = false;
+	const sharpen = async () => {
+
+		const mem = ( navigator as any ).deviceMemory ?? 8, phone = matchMedia( '(pointer: coarse)' ).matches && Math.min( screen.width, screen.height ) < 820;
+		if ( ! hdAllowed || ( quality !== 'high' && quality !== 'ultra' ) || mem < 8 || phone || dbg.has( 'sdtex' ) || dbg.has( 'notex' ) ) return;
+		hdAllowed = false; // once
+		const pause = () => new Promise( ( r ) => setTimeout( r, 250 ) );
+		// split in two halves: static hosts such as Cloudflare Pages cap a file at 25 MiB
+		for ( const n of [ 1, 2 ] ) await upgradeTextures( `${import.meta.env.BASE_URL}assets/textures/hd-${n}.b64.json`, pause ).catch( ( e ) => console.warn( '[skyline] sharp textures skipped', e ) );
+		mark( 'sharp textures in' );
+
+	};
 
 	// ---------------------------------------------------------------- world
 	loader.set( 0.05, 'Raising the skyline…' );
@@ -198,8 +221,6 @@ async function boot() {
 
 	loader.set( 0.58, 'Fuelling the car…' );
 	const car = new Vehicle( scene, world );
-	const tourerUrl = skycarUrl.replace( /skycar(\.b64\.json|\.glb)$/, 'tourer$1' );
-	const base = import.meta.env.BASE_URL;
 	await Promise.all( [
 		car.loadSkycar( skycarUrl ),
 		car.loadGlbCar( 'tourer', tourerUrl ).catch( ( e ) => console.warn( '[skyline] tourer skipped', e ) ),
@@ -312,8 +333,15 @@ async function boot() {
 		const p90 = async (): Promise<number> => {
 
 			await visible();
-			for ( let i = 0; i < 12; i ++ ) { frame(); await raf(); } // settle (first frames compile / resize)
-			const d: number[] = []; let last = performance.now();
+			let last = performance.now(), slow = 0;
+			for ( let i = 0; i < 12; i ++ ) { // settle (first frames compile / resize)
+
+				frame(); await raf(); const n = performance.now();
+				slow = n - last > 700 ? slow + 1 : 0; last = n;
+				if ( slow >= 4 ) return 1000; // a covered window runs at ~1 fps: no point sitting through 50 such frames
+
+			}
+			const d: number[] = []; last = performance.now();
 			for ( let i = 0; i < 40; i ++ ) {
 
 				frame(); await raf(); const n = performance.now();
@@ -340,7 +368,8 @@ async function boot() {
 		quality = med < 18.5 ? 'high' : med < 26 ? 'medium' : 'low';
 		if ( isTouch && quality === 'high' ) quality = 'medium'; // phones/tablets: thermals + battery
 		console.info( `[skyline] benchmark p90 ${med.toFixed( 1 )} ms → ${quality}` );
-		if ( med < THROTTLED ) setSetting( 'quality', quality );
+		// (nor a low score from a window that isn't in front: it may be partly covered and slowed down)
+		if ( med < THROTTLED && ( quality === 'high' || document.hasFocus() ) ) setSetting( 'quality', quality );
 		else console.warn( '[skyline] page was throttled while measuring: low quality for this session, measuring again next launch' );
 		if ( quality !== 'high' ) {
 
@@ -364,6 +393,7 @@ async function boot() {
 		post.setInternalScale( preset.renderScale * res.scale );
 		post.setQuality( preset );
 		ui.setQualityLabel( q );
+		void sharpen();
 
 	}
 
@@ -1278,6 +1308,7 @@ async function boot() {
 	loader.set( 1, 'Ready' );
 	await nextFrame();
 	loader.hide();
+	hdAllowed = true; void sharpen();
 	ui.overlay( true );
 	( window as any ).__skyline = { renderer, scene, camera, player, rig, post, atmosphere, settings, backend, input, car, chase, missions, world, city, get state() { return state; }, get mode() { return mode; },
 		debug: { phys, highways, hero, gamepads, arcadeUI, startArcade, Raycaster: THREE.Raycaster, streetsGroup: streets.group, setHour: ( h: number ) => { clock.mode = 'day'; clock.hour = h; ( clock as any ).target = null; tod = evalTod( h, tod ); applyTodGlobals( tod ); atmosphere.applyTod( tod, renderer, true ); post.exposure.value = tod.exposure; post.shaftStrength.value = tod.shafts; post.setBloom( tod.bloom ); }, board, leaveCar, startMission, setState: ( v: typeof state ) => { state = v; }, cityTraffic, traffic, steam, billboards, gameUI, hud, drs, districtPlan, districts, crowd, net, MISSIONS, police, race, startRace, carjack, stealable, exitSpot, breakables } };

@@ -9,6 +9,7 @@
  *   occlusion culling like the towers.
  */
 import * as THREE from 'three/webgpu';
+import { fetchPack } from '../core/assets';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { ChunkGrid, type OcclusionBuffer } from './chunks';
@@ -61,7 +62,7 @@ export class Labs {
 	async load( url: string ) {
 
 		if ( ! this.spots.length ) return;
-		const pack = await ( await fetch( url ) ).json();
+		const pack = await fetchPack( url );
 		const loader = new GLTFLoader();
 		loader.setMeshoptDecoder( MeshoptDecoder );
 		const parse = ( b64: string ) => loader.parseAsync( Uint8Array.from( atob( b64 ), ( c ) => c.charCodeAt( 0 ) ).buffer, '' );

@@ -10,6 +10,7 @@
  * the procedural designs.
  */
 import * as THREE from 'three/webgpu';
+import { fetchPack, versioned } from '../core/assets';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import { GROUP_CAR, groups, type Physics } from './physics';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -105,11 +106,11 @@ export class Vehicle {
 		let gltf: any;
 		if ( url.endsWith( '.b64.json' ) ) {
 
-			const { glb } = await ( await fetch( url ) ).json();
+			const { glb } = await fetchPack( url );
 			const bin = Uint8Array.from( atob( glb ), ( c ) => c.charCodeAt( 0 ) );
 			gltf = await loader.parseAsync( bin.buffer, '' );
 
-		} else gltf = await loader.loadAsync( url );
+		} else gltf = await loader.loadAsync( versioned( url ) );
 		const model = gltf.scene;
 		model.traverse( ( o: any ) => {
 
@@ -154,12 +155,12 @@ export class Vehicle {
 		loader.setMeshoptDecoder( MeshoptDecoder );
 		if ( url.endsWith( '.b64.json' ) ) {
 
-			const { glb } = await ( await fetch( url ) ).json();
+			const { glb } = await fetchPack( url );
 			const bin = Uint8Array.from( atob( glb ), ( c ) => c.charCodeAt( 0 ) );
 			return loader.parseAsync( bin.buffer, '' );
 
 		}
-		return loader.loadAsync( url );
+		return loader.loadAsync( versioned( url ) );
 
 	}
 

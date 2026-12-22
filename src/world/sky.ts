@@ -15,6 +15,7 @@
  *    also drawn on the dome as clouds lit from below by the city.
  */
 import * as THREE from 'three/webgpu';
+import { fetchPack } from '../core/assets';
 import {
 	Fn, float, vec2, vec3, color, positionWorld, cameraPosition, uniform, smoothstep, mix, exp, max, min, pow, fog, length, clamp, texture, equirectUV, dot
 } from 'three/tsl';
@@ -45,9 +46,7 @@ export async function loadHdriPack( url: string ): Promise<HdriSet | null> {
 
 	try {
 
-		const res = await fetch( url );
-		if ( ! res.ok ) throw new Error( `${res.status}` );
-		const pack: Record<string, string> = await res.json();
+		const pack: Record<string, string> = await fetchPack( url );
 		const loader = new HDRLoader().setDataType( THREE.HalfFloatType );
 		const out: any = {};
 		for ( const k of [ 'day', 'sunset', 'night' ] ) {

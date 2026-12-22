@@ -9,6 +9,7 @@
  * (a second, rotated + scaled sample blended by low-frequency noise) so repeats aren't visible.
  */
 import * as THREE from 'three/webgpu';
+import { fetchPack } from '../core/assets';
 import { texture, vec2, vec3, vec4, float, mix, abs, pow, mx_noise_float, normalize, dot, max } from 'three/tsl';
 
 export type TexSet = { col: THREE.Texture; nrm: THREE.Texture };
@@ -24,24 +25,40 @@ function b64ToBlob( b64: string, type = 'image/webp' ) {
 
 }
 
-/** `src`: the pack's URL, or an already-fetched pack (a higher-resolution pack loaded on top replaces those sets). */
-export async function loadTexturePack( src: string | Record<string, string>, anisotropy = 8, onProgress?: ( p: number ) => void ) {
+const decode = ( b64: string ) => createImageBitmap( b64ToBlob( b64 ), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' } as ImageBitmapOptions );
+
+/**
+ * Sharpen sets already in use, while the game runs: each texture keeps its object (materials hold on to it)
+ * and gets a bigger image. One at a time, `pause`d in between, so the uploads don't add up to a visible hitch.
+ */
+export async function upgradeTextures( url: string, pause: () => Promise<unknown> ) {
+
+	const pack: Record<string, string> = await fetchPack( url );
+	for ( const key of Object.keys( pack ) ) {
+
+		const cut = key.lastIndexOf( '_' );
+		const t = TEX[ key.slice( 0, cut ) ]?.[ key.slice( cut + 1 ) as 'col' | 'nrm' ];
+		if ( ! t || ( t as any ).isDataTexture ) continue; // Poly Haven fallback: packed differently
+		const bmp = await decode( pack[ key ] );
+		await pause();
+		t.dispose(); // the GPU copy has the old size; the next draw makes a new one
+		t.image = bmp as any;
+		t.needsUpdate = true;
+
+	}
+
+}
+
+export async function loadTexturePack( src: string, anisotropy = 8, onProgress?: ( p: number ) => void ) {
 
 	try {
 
-		let pack: Record<string, string>;
-		if ( typeof src === 'string' ) {
-
-			const res = await fetch( src );
-			if ( ! res.ok ) throw new Error( `${res.status}` );
-			pack = await res.json();
-
-		} else pack = src;
+		const pack: Record<string, string> = await fetchPack( src );
 		const names = Object.keys( pack );
 		let done = 0;
 		await Promise.all( names.map( async ( key ) => {
 
-			const bmp = await createImageBitmap( b64ToBlob( pack[ key ] ), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' } as ImageBitmapOptions );
+			const bmp = await decode( pack[ key ] );
 			const t = new THREE.Texture( bmp as any );
 			t.wrapS = t.wrapT = THREE.RepeatWrapping;
 			t.flipY = false;
@@ -59,7 +76,6 @@ export async function loadTexturePack( src: string | Record<string, string>, ani
 
 	} catch ( e ) {
 
-		if ( typeof src !== 'string' ) { console.warn( '[skyline] HD texture pack skipped', e ); return; }
 		console.info( '[skyline] no local texture pack, streaming scans from Poly Haven', e );
 		await loadFromPolyHaven( anisotropy, onProgress );
 

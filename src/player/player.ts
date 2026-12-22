@@ -4,6 +4,7 @@
  * footstep events (metal vs grate) and a shoulder-mounted flashlight.
  */
 import * as THREE from 'three/webgpu';
+import { fetchPack, versioned } from '../core/assets';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -115,8 +116,7 @@ export class Player {
 		if ( url.endsWith( '.b64.json' ) ) {
 
 			// Hosts that won't serve .glb and block data: fetches get the GLB as base64 inside JSON.
-			const res = await fetch( url );
-			const { glb } = await res.json();
+			const { glb } = await fetchPack( url );
 			onProgress?.( 0.6 );
 			const bin = Uint8Array.from( atob( glb ), ( c ) => c.charCodeAt( 0 ) );
 			gltf = await loader.parseAsync( bin.buffer, url.slice( 0, url.lastIndexOf( '/' ) + 1 ) );
@@ -124,7 +124,7 @@ export class Player {
 
 		} else {
 
-			gltf = await loader.loadAsync( url, ( e ) => { if ( e.total ) onProgress?.( e.loaded / e.total ); } );
+			gltf = await loader.loadAsync( versioned( url ), ( e ) => { if ( e.total ) onProgress?.( e.loaded / e.total ); } );
 
 		}
 		const model = gltf.scene;
@@ -214,7 +214,7 @@ export class Player {
 
 		const loader = new GLTFLoader();
 		loader.setMeshoptDecoder( MeshoptDecoder );
-		const { glb } = await ( await fetch( url ) ).json();
+		const { glb } = await fetchPack( url );
 		const gltf: any = await loader.parseAsync( Uint8Array.from( atob( glb ), ( c ) => c.charCodeAt( 0 ) ).buffer, '' );
 		const pack: THREE.Object3D = gltf.scene;
 		pack.traverse( ( o: any ) => { if ( o.isMesh ) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; } } );

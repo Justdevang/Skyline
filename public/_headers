@@ -1,0 +1,4 @@
+# Cloudflare Pages. Every file under /assets/ is requested with a content hash (in its name or as ?v=),
+# so browsers can keep it; index.html stays uncached and always points at the current files.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable

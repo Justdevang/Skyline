@@ -5,6 +5,7 @@
  * Anything missing falls back to a generated placeholder, so the game is always complete.
  */
 import { CAST, type Mood } from './cast';
+import { fetchPack } from '../core/assets';
 
 const urls: Record<string, string> = {};
 
@@ -12,9 +13,7 @@ export async function loadArtPack( url: string ) {
 
 	try {
 
-		const res = await fetch( url );
-		if ( ! res.ok ) return;
-		const pack: Record<string, string> = await res.json();
+		const pack: Record<string, string> = await fetchPack( url );
 		const types: Record<string, string> = {};
 		for ( const [ k, b64 ] of Object.entries( pack ) ) {
 
